@@ -1,0 +1,158 @@
+# 실제 NCP를 호출하지 않는 가짜 프로바이더로 단계별 구성과 규칙을 확인한다.
+# 이미지 번호는 변수로 넘긴다. Terraform의 가짜 프로바이더는 ncloud_server_image_numbers의
+# 중첩 리스트 속성 값을 만들어 내지 못해 데이터 소스 경로는 여기서 검증하지 않는다.
+mock_provider "ncloud" {}
+
+variables {
+  admin_cidrs         = ["203.0.113.10/32"]
+  ssh_public_key_path = "./tests/fixtures/test_key.pub"
+  server_image_number = "100000"
+}
+
+run "rehearsal_creates_five_small_servers" {
+  command = apply
+
+  variables {
+    stage = "rehearsal"
+  }
+
+  assert {
+    condition     = toset(keys(ncloud_server.server)) == toset(["edge-1", "app-1", "db-1", "db-2", "mid-1"])
+    error_message = "예행에는 상시 서버 5대만 있어야 한다"
+  }
+
+  assert {
+    condition     = alltrue([for s in ncloud_server.server : s.server_spec_code == "s2-g3"])
+    error_message = "예행 서버는 전부 s2-g3여야 한다"
+  }
+
+  assert {
+    condition     = output.estimated_hourly_cost_krw == 115 * 5 + 56 + 5.6
+    error_message = "예행의 시간당 요금 계산이 틀렸다"
+  }
+}
+
+run "main_upsizes_database_and_middleware" {
+  command = apply
+
+  variables {
+    stage = "main"
+  }
+
+  assert {
+    condition = {
+      for name, s in ncloud_server.server : name => s.server_spec_code
+      } == {
+      edge-1 = "s2-g3", app-1 = "s2-g3", db-1 = "s4-g3", db-2 = "s4-g3", mid-1 = "s4-g3"
+    }
+    error_message = "본 가동 사양이 설계(8.1)와 다르다"
+  }
+
+  assert {
+    condition     = ncloud_server.server["db-1"].server_spec_code == ncloud_server.server["db-2"].server_spec_code
+    error_message = "MySQL 원본과 복제본은 같은 사양이어야 한다"
+  }
+
+  assert {
+    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 115 * 2 + 56 + 5.6
+    error_message = "본 가동의 시간당 요금 계산이 틀렸다"
+  }
+}
+
+run "load_test_adds_app_and_load_generator" {
+  command = apply
+
+  variables {
+    stage     = "main"
+    load_test = true
+  }
+
+  assert {
+    condition     = length(ncloud_server.server) == 8
+    error_message = "부하 테스트 때는 app-2, app-3, load-1이 더해져 8대여야 한다"
+  }
+
+  assert {
+    condition     = output.estimated_hourly_cost_krw == 237 * 4 + 115 * 4 + 56 + 5.6
+    error_message = "부하 테스트 구성의 시간당 요금 계산이 틀렸다"
+  }
+}
+
+run "only_edge_is_reachable_from_internet" {
+  command = apply
+
+  variables {
+    stage = "rehearsal"
+  }
+
+  assert {
+    condition     = ncloud_network_interface.server["edge-1"].subnet_no == ncloud_subnet.public.id
+    error_message = "edge-1은 공개 서브넷에 있어야 한다"
+  }
+
+  assert {
+    condition = alltrue([
+      for name, nic in ncloud_network_interface.server :
+      nic.subnet_no == ncloud_subnet.private.id && nic.access_control_groups == toset([ncloud_access_control_group.private.id])
+      if name != "edge-1"
+    ])
+    error_message = "edge-1 외의 서버는 사설 서브넷과 사설 ACG에 있어야 한다"
+  }
+
+  assert {
+    condition     = ncloud_public_ip.edge.server_instance_no == ncloud_server.server["edge-1"].instance_no
+    error_message = "공인 IP는 edge-1에만 붙어야 한다"
+  }
+
+  assert {
+    condition = alltrue([
+      for rule in ncloud_access_control_group_rule.private.inbound :
+      rule.ip_block != "0.0.0.0/0"
+    ])
+    error_message = "사설 ACG는 인터넷에서 들어오는 규칙을 가지면 안 된다"
+  }
+
+  assert {
+    condition     = ncloud_route.private_default.target_type == "NATGW" && ncloud_route.private_default.destination_cidr_block == "0.0.0.0/0"
+    error_message = "사설 서브넷의 기본 경로는 NAT Gateway여야 한다"
+  }
+}
+
+run "ssh_to_private_servers_goes_through_edge" {
+  command = apply
+
+  variables {
+    stage = "rehearsal"
+  }
+
+  assert {
+    condition     = strcontains(output.ssh_config, "Host db-1\n  HostName 10.10.1.21\n  User root\n  ProxyJump edge-1")
+    error_message = "사설 서버의 SSH 설정은 edge-1을 거쳐야 한다"
+  }
+
+  assert {
+    condition     = strcontains(ncloud_init_script.bootstrap.content, "NotARealKeyOnlyForTerraformTests")
+    error_message = "init script에 SSH 공개 키가 들어가야 한다"
+  }
+}
+
+run "rejects_ssh_open_to_everyone" {
+  command = plan
+
+  variables {
+    stage       = "rehearsal"
+    admin_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.admin_cidrs]
+}
+
+run "rejects_unknown_stage" {
+  command = plan
+
+  variables {
+    stage = "prod"
+  }
+
+  expect_failures = [var.stage]
+}

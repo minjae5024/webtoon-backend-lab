@@ -1,0 +1,59 @@
+variable "stage" {
+  description = "rehearsal: 작은 사양으로 구성 확인, main: 측정 사양"
+  type        = string
+
+  validation {
+    condition     = contains(["rehearsal", "main"], var.stage)
+    error_message = "stage는 rehearsal 또는 main이어야 한다."
+  }
+}
+
+variable "load_test" {
+  description = "부하 테스트용 서버(app-2, app-3, load-1)를 함께 만든다"
+  type        = bool
+  default     = false
+}
+
+variable "admin_cidrs" {
+  description = "edge-1에 SSH로 들어올 수 있는 주소 대역 (예: [\"203.0.113.10/32\"])"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.admin_cidrs) > 0 && !contains(var.admin_cidrs, "0.0.0.0/0")
+    error_message = "admin_cidrs에는 접속할 PC의 공인 IP 대역을 넣는다. 0.0.0.0/0은 허용하지 않는다."
+  }
+}
+
+variable "ssh_public_key_path" {
+  description = "서버의 root 계정에 등록할 SSH 공개 키 파일 경로"
+  type        = string
+  default     = "~/.ssh/id_ed25519.pub"
+}
+
+variable "region" {
+  type    = string
+  default = "KR"
+}
+
+variable "zone" {
+  type    = string
+  default = "KR-2"
+}
+
+variable "name_prefix" {
+  description = "리소스 이름 앞에 붙이는 값. 소문자, 숫자, 하이픈만 쓴다"
+  type        = string
+  default     = "serial"
+}
+
+variable "server_image_name" {
+  description = "KVM 서버 이미지 이름. 콘솔의 서버 이미지 목록과 같은 이름을 쓴다"
+  type        = string
+  default     = "ubuntu-24.04-base"
+}
+
+variable "server_image_number" {
+  description = "서버 이미지 번호를 직접 지정한다. 비워 두면 server_image_name으로 찾는다"
+  type        = string
+  default     = null
+}

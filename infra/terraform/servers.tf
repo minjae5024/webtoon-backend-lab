@@ -1,0 +1,101 @@
+locals {
+  # 사양은 docs/design.md 8.1을 따른다. s2-g3: 2 vCPU / 8 GB, s4-g3: 4 vCPU / 16 GB
+  # 사설 IP를 고정해 두면 서버용 Compose 설정에서 주소를 그대로 쓸 수 있다.
+  # 서브넷의 .0~.5는 NCP가 예약하므로 .11부터 쓴다.
+  servers = {
+    edge-1 = { subnet = "public", ip = "10.10.0.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false }
+    app-1  = { subnet = "private", ip = "10.10.1.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = false }
+    app-2  = { subnet = "private", ip = "10.10.1.12", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true }
+    app-3  = { subnet = "private", ip = "10.10.1.13", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true }
+    db-1   = { subnet = "private", ip = "10.10.1.21", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
+    db-2   = { subnet = "private", ip = "10.10.1.22", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
+    mid-1  = { subnet = "private", ip = "10.10.1.31", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
+    load-1 = { subnet = "private", ip = "10.10.1.41", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 20, load_test_only = true }
+  }
+
+  active_servers = {
+    for name, s in local.servers : name => s
+    if !s.load_test_only || var.load_test
+  }
+
+  subnet_ids = {
+    public  = ncloud_subnet.public.id
+    private = ncloud_subnet.private.id
+  }
+
+  acg_ids = {
+    public  = ncloud_access_control_group.edge.id
+    private = ncloud_access_control_group.private.id
+  }
+
+  server_image_number = (
+    var.server_image_number != null
+    ? var.server_image_number
+    : try(data.ncloud_server_image_numbers.ubuntu[0].image_number_list[0].server_image_number, null)
+  )
+}
+
+data "ncloud_server_image_numbers" "ubuntu" {
+  count = var.server_image_number == null ? 1 : 0
+
+  server_image_name = var.server_image_name
+
+  filter {
+    name   = "hypervisor_type"
+    values = ["KVM"]
+  }
+}
+
+resource "ncloud_login_key" "main" {
+  # NCP는 서버 생성 시 로그인 키를 요구한다. 실제 접속은 init script가 넣는 SSH 공개 키로 한다.
+  # 이 키의 개인 키는 Terraform 상태 파일에 남는다. 상태 파일은 git에서 제외되어 있다.
+  key_name = "${var.name_prefix}-key"
+}
+
+resource "ncloud_init_script" "bootstrap" {
+  name = "${var.name_prefix}-bootstrap"
+  content = templatefile("${path.module}/templates/bootstrap.sh.tftpl", {
+    ssh_public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
+  })
+}
+
+resource "ncloud_network_interface" "server" {
+  for_each = local.active_servers
+
+  name                  = "${var.name_prefix}-${each.key}-nic"
+  subnet_no             = local.subnet_ids[each.value.subnet]
+  private_ip            = each.value.ip
+  access_control_groups = [local.acg_ids[each.value.subnet]]
+}
+
+resource "ncloud_server" "server" {
+  for_each = local.active_servers
+
+  name                    = "${var.name_prefix}-${each.key}"
+  subnet_no               = local.subnet_ids[each.value.subnet]
+  server_image_number     = local.server_image_number
+  server_spec_code        = each.value.spec[var.stage]
+  base_block_storage_size = each.value.disk_gb
+  login_key_name          = ncloud_login_key.main.key_name
+  init_script_no          = ncloud_init_script.bootstrap.id
+
+  network_interface {
+    network_interface_no = ncloud_network_interface.server[each.key].id
+    order                = 0
+  }
+
+  lifecycle {
+    precondition {
+      condition     = local.server_image_number != null
+      error_message = "서버 이미지 '${var.server_image_name}'(KVM)를 찾지 못했다. README의 '이미지 이름 확인' 절차로 이름을 확인한다."
+    }
+  }
+
+  # 첫 부팅 때 init script가 apt로 패키지를 받으므로 NAT 경로가 먼저 있어야 한다.
+  depends_on = [ncloud_route.private_default]
+}
+
+resource "ncloud_public_ip" "edge" {
+  server_instance_no = ncloud_server.server["edge-1"].instance_no
+  description        = "${var.name_prefix} edge"
+}

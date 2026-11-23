@@ -373,11 +373,16 @@ CLOVA Studio의 호출 한도가 설계를 결정한다. 문서 기준(2025-07-1
 
 ### 7.4 Terraform
 
-- 프로바이더: `NaverCloudPlatform/ncloud` (2026-07 기준 최신 4.0.7), VPC 환경 전용.
-- 관리 대상: VPC, 서브넷, NAT Gateway, 라우트 테이블, ACG와 규칙, 로그인 키, 서버, 공인 IP, 초기화 스크립트.
-- 예행과 본 가동의 차이(서버 사양, `app_count`, `enable_loadgen`)는 변수로 바꾼다.
+코드는 `infra/terraform/`에 있다. 사용법은 그 폴더의 README에 있다.
+
+- 프로바이더: `NaverCloudPlatform/ncloud` 4.0.7, VPC 환경 전용.
+- 관리 대상: VPC, 서브넷 3개(공개, 사설, NAT Gateway 전용), NAT Gateway와 기본 경로, ACG와 규칙, 로그인 키, 초기화 스크립트, 네트워크 인터페이스, 서버, 공인 IP.
+- 예행과 본 가동은 변수 `stage`(`rehearsal`, `main`)로, 부하 테스트 서버는 `load_test`로 바꾼다.
+- 서버마다 사설 IP를 고정한다. 서버용 Compose 설정과 Prometheus 수집 대상에 주소를 그대로 쓰기 위해서다.
+- 접속은 SSH 공개 키로만 한다. 초기화 스크립트가 첫 부팅 때 키를 등록하고 비밀번호 로그인을 막고 Docker를 설치한다.
 - 상태 파일은 로컬에 두고 git에서 제외한다. 일주일짜리 1인 환경이라 원격 상태 저장소는 두지 않는다.
 - 액세스 키는 환경 변수 `NCLOUD_ACCESS_KEY`, `NCLOUD_SECRET_KEY`로만 넣는다.
+- `terraform test`로 단계별 서버 구성, 사양, 요금 계산, ACG 규칙을 가짜 프로바이더 위에서 검증한다.
 
 ## 8. 인프라
 

@@ -1,0 +1,113 @@
+# NCP 인프라 (Terraform)
+
+`docs/design.md` 8장의 서버, 네트워크 구성을 만든다. 서버는 예행과 본 가동 때만 만들고, 끝나면 바로 반납한다.
+
+## 구성
+
+| 리소스 | 내용 |
+|---|---|
+| VPC | `10.10.0.0/16` |
+| 서브넷 | 공개 `10.10.0.0/24` (edge-1), 사설 `10.10.1.0/24` (나머지 서버), NAT Gateway 전용 `10.10.2.0/24` |
+| NAT Gateway | 사설 서브넷에서 나가는 요청만 처리한다 |
+| ACG | edge: 80·443은 전체, 22는 `admin_cidrs`만. private: 22는 edge ACG에서만, 서비스 포트는 VPC 안에서만 |
+| 서버 | 사설 IP를 고정한다. 첫 부팅 때 SSH 공개 키 등록, 비밀번호 로그인 차단, Docker 설치를 한다 |
+| 공인 IP | edge-1에만 붙인다 |
+
+| 서버 | 사설 IP | `rehearsal` | `main` | `load_test = true`일 때만 |
+|---|---|---|---|---|
+| edge-1 | 10.10.0.11 | s2-g3 | s2-g3 | |
+| app-1 | 10.10.1.11 | s2-g3 | s2-g3 | |
+| app-2, app-3 | 10.10.1.12, .13 | s2-g3 | s2-g3 | ✓ |
+| db-1, db-2 | 10.10.1.21, .22 | s2-g3 | s4-g3 | |
+| mid-1 | 10.10.1.31 | s2-g3 | s4-g3 | |
+| load-1 | 10.10.1.41 | s2-g3 | s4-g3 | ✓ |
+
+## 준비
+
+Terraform 1.6 이상과 SSH 키가 필요하다. NCP 액세스 키는 환경 변수로만 넣는다.
+
+```bash
+export NCLOUD_ACCESS_KEY=...
+export NCLOUD_SECRET_KEY=...
+```
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+```
+
+`terraform.tfvars`의 `admin_cidrs`에 지금 쓰는 PC의 공인 IP를 넣는다.
+
+```bash
+curl -s https://checkip.amazonaws.com
+```
+
+## 실행
+
+```bash
+terraform init
+```
+
+```bash
+terraform plan
+```
+
+plan 결과의 `estimated_hourly_cost_krw`가 서버, NAT Gateway, 공인 IP의 시간당 요금 합계다. 디스크와 부가세는 빠져 있다.
+
+| 구성 | 시간당 요금 (부가세, 디스크 별도) |
+|---|---|
+| `rehearsal` | 636.6원 |
+| `main` | 1,002.6원 |
+| `main` + `load_test = true` | 1,469.6원 |
+
+```bash
+terraform apply
+```
+
+적용이 끝나면 출력된 SSH 설정을 붙여 넣는다. 사설 서버는 edge-1을 거쳐 접속한다.
+
+```bash
+terraform output -raw ssh_config >> ~/.ssh/config
+```
+
+```bash
+ssh db-1 'tail -1 /var/log/serial-bootstrap.log'
+```
+
+`bootstrap done`이 나오면 Docker까지 설치된 것이다.
+
+## 부하 테스트 서버 켜고 끄기
+
+`terraform.tfvars`에서 `load_test`만 바꾸고 다시 적용한다. 상시 서버는 그대로 두고 app-2, app-3, load-1만 생기거나 사라진다.
+
+```bash
+terraform apply -var load_test=true
+```
+
+```bash
+terraform apply -var load_test=false
+```
+
+## 반납
+
+```bash
+terraform destroy
+```
+
+끝나면 콘솔에서 서버, 스토리지, 공인 IP, NAT Gateway가 남아 있지 않은지 직접 확인한다. 서버를 정지만 하면 디스크 요금이 계속 나간다.
+
+## 이미지 이름 확인
+
+기본값은 `ubuntu-24.04-base`(KVM)다. plan이 "서버 이미지를 찾지 못했다"며 멈추면 콘솔의 서버 생성 화면에서 이미지 이름을 확인해 `server_image_name`에 넣거나, 이미지 번호를 `server_image_number`에 직접 넣는다.
+
+## 테스트
+
+실제 NCP를 호출하지 않는 가짜 프로바이더로 단계별 서버 구성, 사양, 요금 계산, ACG 규칙을 확인한다.
+
+```bash
+terraform init -backend=false && terraform test
+```
+
+## 주의
+
+- 상태 파일(`terraform.tfstate`)에는 NCP 로그인 키의 개인 키가 들어간다. git에서 제외되어 있으니 PC 밖으로 옮기지 않는다.
+- 예행과 본 가동 사이에는 `terraform destroy`로 전부 반납한다. `stage`만 바꿔 다시 적용하면 서버 사양 변경으로 서버가 다시 만들어질 수 있다.
