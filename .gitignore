@@ -13,6 +13,9 @@ crash.log
 # 더미 데이터 생성 결과
 tools/datagen/out/
 
+# Python
+__pycache__/
+
 # IDE, OS
 .idea/
 .vscode/

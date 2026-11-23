@@ -41,3 +41,38 @@ jobs:
       - run: terraform validate
       # 가짜 프로바이더로 돌아가므로 NCP 자격 증명이 필요 없다.
       - run: terraform test
+
+  datagen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # 서버(Ubuntu 24.04)의 기본 Python과 맞춘다
+          python-version: '3.12'
+      - name: Unit tests
+        working-directory: tools/datagen
+        run: python -m unittest discover -s tests -t .
+      - name: Start MySQL
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          echo "DB_ROOT_PASSWORD=$pw" >> "$GITHUB_ENV"
+          docker run -d --name mysql -e MYSQL_ROOT_PASSWORD="$pw" -e MYSQL_DATABASE=serial \
+            -p 127.0.0.1:3306:3306 mysql:8.4
+          for i in $(seq 1 60); do
+            # 초기화 중의 임시 서버는 TCP를 받지 않으므로 TCP로 확인해야 실제 서버가 뜬 것을 알 수 있다
+            docker exec -e MYSQL_PWD="$pw" mysql mysql -h 127.0.0.1 -uroot -e "SELECT 1" serial >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Apply schema
+        run: |
+          docker run --rm --network host -e MYSQL_PWD="$DB_ROOT_PASSWORD" \
+            -v "$PWD/app/src/main/resources/db/migration":/m:ro mysql:8.4 \
+            mysql -h 127.0.0.1 -uroot serial -e "source /m/V1__init_schema.sql"
+      - name: Generate, load and verify
+        working-directory: tools/datagen
+        run: |
+          python -m datagen generate --scale small --base-date 2026-11-27 --out out/small
+          ./load.sh out/small
