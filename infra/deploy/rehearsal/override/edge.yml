@@ -1,0 +1,9 @@
+networks:
+  serialnet: { external: true }
+  outside: { external: true }
+services:
+  nginx:
+    ports: !reset []
+    networks:
+      serialnet: { ipv4_address: 10.10.0.11 }
+      outside: { ipv4_address: 172.31.250.11 }

@@ -1,0 +1,14 @@
+# edge-1: 외부 요청의 입구(nginx). 공인 IP가 붙는 유일한 서버다.
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      # deploy.sh가 servers.env의 APP_SERVERS로 채운다. 예: "server 10.10.1.11:8080; server 10.10.1.12:8080;"
+      APP_UPSTREAMS: ${APP_UPSTREAMS}
+      # 내부 전용 경로에 들어올 수 있는 PC 주소. 예: "allow 203.0.113.10/32;"
+      ADMIN_ALLOW: ${ADMIN_ALLOW}
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro

@@ -1,0 +1,6 @@
+networks:
+  serialnet: { external: true }
+services:
+  app:
+    ports: !reset []
+    networks: { serialnet: { ipv4_address: 10.10.1.11 } }

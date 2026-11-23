@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 로컬 예행용 가짜 ssh. 호스트 이름으로 역할을 정하고, 그 역할의 네트워크 덮어쓰기 파일을 붙여 명령을 이 장비에서 실행한다.
+# 서버의 /opt/serial은 예행 작업 폴더로 바꾼다.
+host=$1; shift
+case $host in
+  mid-1) role=mid ;; db-1) role=db-primary ;; db-2) role=db-replica ;; app-1) role=app ;; edge-1) role=edge ;;
+  *) echo "fake ssh: 예행에는 없는 호스트 $host" >&2; exit 255 ;;
+esac
+here=$(cd "$(dirname "$0")/.." && pwd)
+export COMPOSE_FILE="docker-compose.yml:$here/override/$role.yml"
+cmd="$*"
+exec bash -c "${cmd//\/opt\/serial/$here/.work/opt}"

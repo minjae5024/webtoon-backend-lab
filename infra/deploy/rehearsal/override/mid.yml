@@ -1,0 +1,20 @@
+networks:
+  serialnet: { external: true }
+services:
+  host:
+    image: busybox:1.36
+    command: ["sleep", "infinity"]
+    networks: { serialnet: { ipv4_address: 10.10.1.31 } }
+  redis-cache: { network_mode: "service:host", ports: !reset [] }
+  redis-counter:
+    network_mode: "service:host"
+    ports: !reset []
+    # 한 네트워크 공간에 함께 있으므로 서버의 포트 매핑(6380:6379) 대신 6380에서 직접 듣는다
+    command: >
+      redis-server --port 6380 --requirepass ${REDIS_COUNTER_PASSWORD} --maxmemory ${REDIS_COUNTER_MAXMEMORY:-1gb}
+      --maxmemory-policy noeviction --appendonly yes --appendfsync everysec --save ""
+  kafka:
+    network_mode: "service:host"
+    ports: !reset []
+    environment: { KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m" }
+  postgres: { network_mode: "service:host", ports: !reset [] }

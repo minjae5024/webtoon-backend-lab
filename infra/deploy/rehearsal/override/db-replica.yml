@@ -1,0 +1,6 @@
+networks:
+  serialnet: { external: true }
+services:
+  mysql:
+    ports: !reset []
+    networks: { serialnet: { ipv4_address: 10.10.1.22 } }

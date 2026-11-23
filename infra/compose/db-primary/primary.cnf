@@ -1,0 +1,13 @@
+[mysqld]
+server-id = 1
+log_bin = binlog
+binlog_format = ROW
+gtid_mode = ON
+enforce_gtid_consistency = ON
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+max_connections = 500
+# 구매 고경합 측정에서 락 대기가 기본 50초씩 이어지지 않게 줄인다. 넘으면 앱이 트랜잭션을 다시 시도한다.
+innodb_lock_wait_timeout = 10
+# 대량 적재 때만 tools/datagen/load.sh가 잠시 켠다
+local_infile = OFF

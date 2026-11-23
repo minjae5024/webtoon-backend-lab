@@ -1,0 +1,43 @@
+# app-1(api + worker), app-2·app-3(api만). 주소는 infra/terraform의 고정 사설 IP를 쓴다.
+services:
+  app:
+    image: ${APP_IMAGE}
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: UTC
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError}
+      APP_WORKER_ENABLED: ${APP_WORKER_ENABLED}
+      DB_URL: jdbc:mysql://10.10.1.21:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC
+      DB_REPLICA_URL: jdbc:mysql://10.10.1.22:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC
+      DB_USERNAME: serial
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-30}
+      DB_REPLICA_POOL_SIZE: ${DB_REPLICA_POOL_SIZE:-30}
+      REDIS_CACHE_HOST: 10.10.1.31
+      REDIS_CACHE_PORT: 6379
+      REDIS_CACHE_PASSWORD: ${REDIS_CACHE_PASSWORD}
+      REDIS_COUNTER_HOST: 10.10.1.31
+      REDIS_COUNTER_PORT: 6380
+      REDIS_COUNTER_PASSWORD: ${REDIS_COUNTER_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: 10.10.1.31:9092
+      SEARCH_ENABLED: "true"
+      SEARCH_DB_URL: jdbc:postgresql://10.10.1.31:5432/search
+      SEARCH_DB_USERNAME: search
+      SEARCH_DB_PASSWORD: ${SEARCH_DB_PASSWORD}
+      SEARCH_EMBEDDING_PROVIDER: ${SEARCH_EMBEDDING_PROVIDER:-hash}
+      CLOVASTUDIO_API_KEY: ${CLOVASTUDIO_API_KEY:-}
+      # 측정할 방식. 바꾸려면 servers.env를 고치고 app만 다시 배포한다.
+      CACHE_STRATEGY: ${CACHE_STRATEGY:-prewarm}
+      PURCHASE_LOCK: ${PURCHASE_LOCK:-conditional}
+      VIEW_COUNT_MODE: ${VIEW_COUNT_MODE:-redis}
+      # 부하 테스트와 장애 주입에서는 app-1의 가짜 판별 서버를 부른다
+      FAKE_LLM_ENABLED: ${FAKE_LLM_ENABLED:-false}
+      MODERATION_BASE_URL: ${MODERATION_BASE_URL:-http://10.10.1.11:8080/fake-llm}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s

@@ -1,0 +1,29 @@
+# db-1: MySQL 원본. 복제를 위해 GTID와 바이너리 로그(ROW)를 켠다.
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      TZ: UTC
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: serial
+      MYSQL_USER: serial
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      DB_REPL_PASSWORD: ${DB_REPL_PASSWORD}
+      DB_EXPORTER_PASSWORD: ${DB_EXPORTER_PASSWORD}
+    command:
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-4G}
+    volumes:
+      - ./primary.cnf:/etc/mysql/conf.d/serial.cnf:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  mysql-data:

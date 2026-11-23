@@ -1,0 +1,54 @@
+# 인증이 없으므로 외부에서는 읽기 전용 공개 경로만 통과시킨다. (docs/design.md 5, 8.2)
+# 나머지(회차 본문, 구매, 좋아요, 댓글 작성, /admin)는 VPC 안(부하 발생기)과 관리자 PC에서만 받는다.
+
+upstream app {
+    ${APP_UPSTREAMS}
+    keepalive 64;
+}
+
+map $http_x_request_id $request_id_out {
+    default $http_x_request_id;
+    ""      $request_id;
+}
+
+server {
+    listen 80 default_server;
+    server_tokens off;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Request-Id $request_id_out;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 10s;
+
+    # 공개 경로: GET만, 누구나
+    location = /series                         { limit_except GET { deny all; } proxy_pass http://app; }
+    location ~ ^/series/[0-9]+(/episodes)?$    { limit_except GET { deny all; } proxy_pass http://app; }
+    location = /updates/today                  { limit_except GET { deny all; } proxy_pass http://app; }
+    location = /rankings/realtime              { limit_except GET { deny all; } proxy_pass http://app; }
+    location = /search/mood                    { limit_except GET { deny all; } proxy_pass http://app; }
+
+    # 댓글 목록은 공개, 작성은 내부 전용
+    location ~ ^/episodes/[0-9]+/comments$ {
+        limit_except GET {
+            allow 10.10.0.0/16;
+            ${ADMIN_ALLOW}
+            deny all;
+        }
+        proxy_pass http://app;
+    }
+
+    # 지표는 Prometheus가 앱 서버에서 직접 가져간다
+    location ^~ /actuator { deny all; }
+
+    # 그 밖의 모든 경로: 내부 전용
+    location / {
+        allow 10.10.0.0/16;
+        ${ADMIN_ALLOW}
+        deny all;
+        proxy_pass http://app;
+    }
+}

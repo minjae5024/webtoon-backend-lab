@@ -1,0 +1,27 @@
+# db-2: MySQL 복제본. root 계정만 스스로 만들고, 데이터베이스와 계정은 원본에서 복제해 온다.
+# (원본의 초기화에서 root 비밀번호 설정만 바이너리 로그에서 빠지고, 데이터베이스·계정 생성은 기록된다.
+#  복제본이 같은 계정을 미리 만들어 두면 복제가 CREATE USER에서 멈춘다.)
+# 복제 시작은 infra/deploy/setup-replication.sh가 한다.
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      TZ: UTC
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    command:
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-4G}
+    volumes:
+      - ./replica.cnf:/etc/mysql/conf.d/serial.cnf:ro
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  mysql-data:
