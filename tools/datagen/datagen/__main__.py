@@ -11,7 +11,7 @@ from . import clova, generate, texts
 from .scale import SCALES
 
 DEFAULT_SEED = 20261123
-DEFAULT_COMMENT_COUNTS = {"normal": 1500, "spoiler": 300, "ad": 300, "abuse": 300}
+DEFAULT_COMMENT_COUNTS = {"normal": 1500, "criticism": 300, "spoiler": 300, "ad": 300, "abuse": 300}
 
 
 def main(argv: list[str] | None = None) -> int:

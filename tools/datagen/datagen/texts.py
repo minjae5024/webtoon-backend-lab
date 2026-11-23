@@ -14,7 +14,7 @@ SERIES_TEXTS_FILE = DATA_DIR / "series_texts.jsonl"
 COMMENT_SEEDS_FILE = DATA_DIR / "comment_seeds.jsonl"
 
 GENRES = ["로맨스", "판타지", "액션", "일상", "스릴러", "드라마", "개그", "무협", "스포츠", "SF"]
-COMMENT_LABELS = ["normal", "spoiler", "ad", "abuse"]
+COMMENT_LABELS = ["normal", "criticism", "spoiler", "ad", "abuse"]
 
 # 스키마 길이 제한 (V1__init_schema.sql)
 MAX_TITLE = 100
@@ -164,6 +164,8 @@ _COMMENT_TEMPLATES = {
                "오늘도 잘 보고 갑니다", "마지막 장면 소름 돋았어요", "작가님 건강 챙기세요", "이 장면 몇 번이나 다시 봤어요",
                "브금 깔고 보니까 더 좋네요", "벌써 끝났다고요?", "조연들 서사도 좋아요", "대사 하나하나가 좋다",
                "정주행 세 번째입니다", "이번 화는 좀 쉬어 가는 느낌", "드디어 만났다", "웃다가 울었어요"],
+    "criticism": ["이번 화는 전개가 좀 늘어지네요", "작화가 예전보다 아쉬워요", "주인공 행동이 이해가 잘 안 돼요",
+                  "요즘 분량이 너무 짧은 것 같아요", "개연성이 조금 부족하게 느껴졌어요", "초반이 더 재밌었던 것 같아요"],
     "spoiler": ["다음 화에 {name} 결국 죽어요", "{subj} 사실 흑막이었음 원작에 나옴", "결말에서 둘이 헤어짐 미리 알고 보세요",
                 "이거 {name} 배신하는 거 복선임 다음 화에 바로 나와요", "원작 보면 {name} 기억 되찾고 돌아감",
                 "곧 {subj} 왕이 되는데 그 전에 한 명 죽음"],
@@ -213,14 +215,23 @@ def append_jsonl(path: Path, rows: list[dict]) -> None:
 
 
 def load_series_texts(rng: random.Random, count: int, path: Path = SERIES_TEXTS_FILE) -> tuple[list[dict], dict]:
-    stored = [r for r in read_jsonl(path) if r.get("genre") in GENRES][:count]
+    stored = _round_robin_by_genre([r for r in read_jsonl(path) if r.get("genre") in GENRES])[:count]
     filled = offline_series_texts(rng, count - len(stored), {r["title"] for r in stored})
     return stored + filled, {"stored": len(stored), "template": len(filled)}
+
+
+def _round_robin_by_genre(rows: list[dict]) -> list[dict]:
+    """파일은 장르별로 이어서 쌓이므로, 앞에서부터 자르면 작은 규모에서 한 장르만 남는다. 장르를 번갈아 꺼낸다."""
+    queues = {g: [r for r in rows if r["genre"] == g] for g in GENRES}
+    result = []
+    for i in range(max((len(q) for q in queues.values()), default=0)):
+        result.extend(q[i] for q in queues.values() if i < len(q))
+    return result
 
 
 def load_comment_seeds(rng: random.Random, path: Path = COMMENT_SEEDS_FILE) -> tuple[list[dict], dict]:
     stored = [r for r in read_jsonl(path) if r.get("label") in COMMENT_LABELS]
     if stored:
         return stored, {"stored": len(stored), "template": 0}
-    seeds = offline_comment_seeds(rng, {"normal": 400, "spoiler": 40, "ad": 30, "abuse": 30})
+    seeds = offline_comment_seeds(rng, {"normal": 400, "criticism": 30, "spoiler": 40, "ad": 30, "abuse": 30})
     return seeds, {"stored": 0, "template": len(seeds)}

@@ -31,5 +31,14 @@ class StoredTextsTest(unittest.TestCase):
         self.assertNotIn("저장된 제목", [r["title"] for r in rows[1:]])
 
 
+    def test_small_scale_gets_every_genre_from_stored_texts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "series.jsonl"
+            texts.append_jsonl(path, [{"genre": g, "title": f"{g} {i}", "synopsis": "소개"}
+                                      for g in texts.GENRES for i in range(5)])
+            rows, _ = texts.load_series_texts(random.Random(1), len(texts.GENRES), path)
+        self.assertEqual([r["genre"] for r in rows], texts.GENRES)
+
+
 if __name__ == "__main__":
     unittest.main()

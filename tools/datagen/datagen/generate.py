@@ -297,14 +297,15 @@ def _likes_and_stats(r: random.Random, scale: Scale, plans: list[SeriesPlan], ep
     result.counts["episode_stat"] = stats.rows
 
 
-_MODERATION = {"normal": ("APPROVED", ""), "spoiler": ("APPROVED", ""), "ad": ("BLOCKED", "AD"),
+_MODERATION = {"normal": ("APPROVED", ""), "criticism": ("APPROVED", ""), "spoiler": ("APPROVED", ""),
+               "ad": ("BLOCKED", "AD"),
                "abuse": ("BLOCKED", "ABUSE")}
-_LABEL_RATIO = {"normal": 0.90, "spoiler": 0.04, "ad": 0.03, "abuse": 0.03}
+_LABEL_RATIO = {"normal": 0.86, "criticism": 0.05, "spoiler": 0.04, "ad": 0.03, "abuse": 0.02}
 
 
 def _comments(r: random.Random, scale: Scale, plans: list[SeriesPlan], episode_series: array,
               episode_publish: array, seeds: list[dict], base_ts: int, out: Path, result: Result) -> None:
-    """이미 판별이 끝난 과거 댓글이다. 광고와 비난은 BLOCKED, 나머지는 APPROVED다."""
+    """이미 판별이 끝난 과거 댓글이다. 광고와 비난은 BLOCKED, 비판을 포함한 나머지는 APPROVED다."""
     by_label = {label: [s["text"] for s in seeds if s["label"] == label] for label in texts.COMMENT_LABELS}
     labels = [label for label in texts.COMMENT_LABELS if by_label[label]]
     label_weights = [_LABEL_RATIO[label] for label in labels]

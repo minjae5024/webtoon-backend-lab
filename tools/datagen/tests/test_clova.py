@@ -100,7 +100,8 @@ class ClovaClientTest(unittest.TestCase):
             clova.ClovaClient("")
 
     def test_make_series_appends_only_valid_unique_items(self):
-        synopsis = "바닷가 마을의 작은 서점에서 시작되는 이야기. 오래된 편지가 두 사람을 다시 이어 준다."
+        synopsis = ("바닷가 마을의 작은 서점에서 시작되는 이야기. 오래된 편지가 두 사람을 다시 이어 준다. "
+                    "파도 소리처럼 잔잔하고 아련한 분위기의 로맨스.")
         lines = "\n".join([
             json.dumps({"title": "바다 서점", "synopsis": synopsis}, ensure_ascii=False),
             json.dumps({"title": "바다 서점", "synopsis": synopsis}, ensure_ascii=False),  # 중복
@@ -119,6 +120,14 @@ class ClovaClientTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_accepts_objects_spread_over_lines(self):
+        """HCX-DASH-002가 실제로 돌려준 형태: 코드 블록 안팎에 여러 줄로 나뉜 객체."""
+        content = '```json\n{\n    "title":"가",\n    "synopsis":"나"\n}\n``` \n{   \n     "title":"다"\n }\n```'
+        self.assertEqual([o["title"] for o in clova.parse_json_lines(content)], ["가", "다"])
+
+    def test_skips_broken_object_and_keeps_the_rest(self):
+        self.assertEqual(clova.parse_json_lines('{"text": "a", } {"text": "b"}'), [{"text": "b"}])
+
     def test_accepts_numbered_lines_code_fence_and_array(self):
         self.assertEqual(len(clova.parse_json_lines('```json\n1. {"text": "a"}\n2. {"text": "b"},\n```')), 2)
         self.assertEqual(len(clova.parse_json_lines('[{"text": "a"}, {"text": "b"}]')), 2)
