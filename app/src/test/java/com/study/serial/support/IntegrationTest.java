@@ -12,6 +12,7 @@ import com.study.serial.common.cache.CacheStrategy;
 import com.study.serial.engagement.ViewCountMode;
 import com.study.serial.engagement.ViewCounter;
 import com.study.serial.engagement.ViewSettings;
+import com.study.serial.notification.FakePushSender;
 import com.study.serial.purchase.PurchaseSettings;
 import com.study.serial.purchase.WalletLock;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +33,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
  * 실제 MySQL과 Redis 컨테이너 위에서 애플리케이션 전체를 띄운다. 테스트마다 표와 Redis를 비우고 시각을 기본값으로 돌린다.
  * 스케줄 작업은 끄고, 테스트가 필요한 작업을 직접 호출한다. 지표 내보내기는 테스트에서 기본으로 꺼져 있어 켠다.
  */
-@SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false" })
+@SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false",
+		"app.notification.retry-initial-interval=50ms" })
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
 @Import(TestcontainersConfiguration.class)
@@ -70,6 +72,9 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected DataSource dataSource;
 
+	@Autowired
+	protected FakePushSender fakePush;
+
 	protected Fixtures fixtures;
 
 	@BeforeEach
@@ -99,6 +104,7 @@ public abstract class IntegrationTest {
 		this.purchaseSettings.setMaxAttempts(10);
 		this.purchaseSettings.setRaceWindow(Duration.ZERO);
 		this.viewSettings.setMode(ViewCountMode.REDIS);
+		this.fakePush.reset();
 		this.fixtures = new Fixtures(this.jdbc);
 	}
 

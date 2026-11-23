@@ -13,6 +13,16 @@ spring:
       hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # 브로커가 받았다고 확인한 뒤에 성공으로 본다. 재전송으로 생기는 중복은 브로커가 걸러낸다.
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      # 새 소비자 그룹은 토픽의 처음부터 읽는다
+      auto-offset-reset: earliest
   batch:
     job:
       # 작업은 스케줄러가 매개변수를 정해 직접 실행한다

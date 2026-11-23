@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 // 캐시를 끄고 DB 라우팅만 본다
 @SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false", "app.cache.strategy=none",
-		"app.views.mode=direct" })
+		"app.views.mode=direct", "spring.kafka.admin.auto-create=false" })
 @AutoConfigureMockMvc
 @Import(ReadReplicaRoutingTest.TestClock.class)
 class ReadReplicaRoutingTest {
