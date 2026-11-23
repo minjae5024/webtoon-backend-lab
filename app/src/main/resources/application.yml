@@ -67,6 +67,15 @@ app:
   purchase:
     # none | pessimistic | optimistic | conditional (purchase.WalletLock)
     lock: ${PURCHASE_LOCK:conditional}
+  moderation:
+    # 부하 테스트와 장애 주입에서는 가짜 서버(app.fake-llm.enabled=true인 인스턴스의 /fake-llm)를 가리킨다
+    base-url: ${MODERATION_BASE_URL:https://clovastudio.stream.ntruss.com}
+    api-key: ${CLOVASTUDIO_API_KEY:}
+    model: ${MODERATION_MODEL:HCX-DASH-002}
+    read-timeout: ${MODERATION_READ_TIMEOUT:3s}
+    show-pending: ${COMMENT_SHOW_PENDING:true}
+  fake-llm:
+    enabled: ${FAKE_LLM_ENABLED:false}
   worker:
     # false면 HTTP 요청만 받는다. 스케줄 작업과 메시지 소비는 worker 인스턴스만 한다.
     enabled: ${APP_WORKER_ENABLED:true}

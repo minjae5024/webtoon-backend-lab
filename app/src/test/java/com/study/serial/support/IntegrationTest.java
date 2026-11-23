@@ -7,6 +7,7 @@ import java.util.List;
 import javax.sql.DataSource;
 
 import com.study.serial.TestcontainersConfiguration;
+import com.study.serial.comment.ModerationSettings;
 import com.study.serial.common.cache.CacheSettings;
 import com.study.serial.common.cache.CacheStrategy;
 import com.study.serial.engagement.ViewCountMode;
@@ -15,6 +16,7 @@ import com.study.serial.engagement.ViewSettings;
 import com.study.serial.notification.FakePushSender;
 import com.study.serial.purchase.PurchaseSettings;
 import com.study.serial.purchase.WalletLock;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.BeforeEach;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +36,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
  * 스케줄 작업은 끄고, 테스트가 필요한 작업을 직접 호출한다. 지표 내보내기는 테스트에서 기본으로 꺼져 있어 켠다.
  */
 @SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false",
-		"app.notification.retry-initial-interval=50ms" })
+		"app.notification.retry-initial-interval=50ms", "app.moderation.read-timeout=500ms",
+		"app.moderation.circuit-wait=300ms", "app.moderation.calls-per-minute=1000" })
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
 @Import(TestcontainersConfiguration.class)
@@ -75,6 +78,12 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected FakePushSender fakePush;
 
+	@Autowired
+	protected CircuitBreaker circuitBreaker;
+
+	@Autowired
+	protected ModerationSettings moderationSettings;
+
 	protected Fixtures fixtures;
 
 	@BeforeEach
@@ -105,6 +114,8 @@ public abstract class IntegrationTest {
 		this.purchaseSettings.setRaceWindow(Duration.ZERO);
 		this.viewSettings.setMode(ViewCountMode.REDIS);
 		this.fakePush.reset();
+		this.circuitBreaker.reset();
+		this.moderationSettings.setShowPending(true);
 		this.fixtures = new Fixtures(this.jdbc);
 	}
 
