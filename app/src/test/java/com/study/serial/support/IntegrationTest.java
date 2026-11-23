@@ -6,6 +6,8 @@ import java.util.List;
 import com.study.serial.TestcontainersConfiguration;
 import com.study.serial.common.cache.CacheSettings;
 import com.study.serial.common.cache.CacheStrategy;
+import com.study.serial.purchase.PurchaseSettings;
+import com.study.serial.purchase.WalletLock;
 import org.junit.jupiter.api.BeforeEach;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +49,9 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected StringRedisTemplate redis;
 
+	@Autowired
+	protected PurchaseSettings purchaseSettings;
+
 	protected Fixtures fixtures;
 
 	@BeforeEach
@@ -63,6 +68,9 @@ public abstract class IntegrationTest {
 		this.cacheSettings.setStrategy(CacheStrategy.NONE);
 		this.cacheSettings.setTtl(Duration.ofSeconds(60));
 		this.cacheSettings.setLockWait(Duration.ofSeconds(2));
+		this.purchaseSettings.setLock(WalletLock.CONDITIONAL);
+		this.purchaseSettings.setMaxAttempts(10);
+		this.purchaseSettings.setRaceWindow(Duration.ZERO);
 		this.fixtures = new Fixtures(this.jdbc);
 	}
 

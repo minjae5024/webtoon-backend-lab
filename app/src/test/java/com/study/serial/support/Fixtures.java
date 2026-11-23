@@ -52,6 +52,32 @@ public class Fixtures {
 			.update();
 	}
 
+	/** 작품 9에 이미 공개된 유료 회차(300원) count개를 만든다. 회차 번호는 101부터다. */
+	public void paidEpisodes(int count) {
+		series(9, "SUN");
+		for (int i = 0; i < count; i++) {
+			episode(101 + i, 9, i + 1, 300, "2026-11-01T13:00:00Z");
+		}
+	}
+
+	public long balance(long memberId) {
+		return this.jdbc.sql("SELECT balance FROM wallet WHERE member_id = ?").param(memberId).query(Long.class).single();
+	}
+
+	public long ledgerTotal(long memberId) {
+		return this.jdbc.sql("SELECT COALESCE(SUM(amount), 0) FROM wallet_ledger WHERE member_id = ?")
+			.param(memberId)
+			.query(Long.class)
+			.single();
+	}
+
+	public int purchases(long memberId) {
+		return this.jdbc.sql("SELECT COUNT(*) FROM purchase WHERE member_id = ?")
+			.param(memberId)
+			.query(Integer.class)
+			.single();
+	}
+
 	/**
 	 * 금요일 22:00 KST(13:00 UTC)에 공개되는 작품 1과 월요일 작품 2.
 	 * 기본 현재 시각(12:00 UTC) 기준으로 1화(무료)와 2화(유료)는 공개, 3화(유료)는 1시간 뒤 공개다.
