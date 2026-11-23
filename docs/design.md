@@ -444,11 +444,22 @@ CLOVA Studio의 호출 한도가 설계를 결정한다. 문서 기준(2025-07-1
 - 서버를 정지해도 기본 디스크 요금은 청구된다. 쓰지 않는 서버는 정지가 아니라 반납한다.
 - 콘솔에서 예산 알림을 15만 원과 18만 원에 걸어 둔다.
 
-### 8.5 작업 환경의 제약
+### 8.5 작업 환경의 제약 (2026-11-23 점검)
 
-- Claude Code 클라우드 세션에서는 `ncloud.com` 접속이 막혀 있다. NCP API 호출도 막혀 있을 가능성이 높다.
-- 따라서 `terraform apply`와 서버 접속은 사용자가 자기 PC에서 실행하는 것을 기본으로 한다. 세션에서 직접 실행하려면 클라우드 환경의 네트워크 허용 목록에 NCP API 호스트를 추가해야 한다.
-- 세션 안에서는 코드 작성, 로컬 Docker 기반 테스트, Terraform 코드 작성과 문법 검증까지 한다.
+Claude Code 클라우드 세션에서 확인한 것이다.
+
+| 항목 | 상태 |
+|---|---|
+| Java 21, Gradle 8.14, Python 3.13, Node 22 | 설치되어 있다 |
+| Docker | 설치되어 있으나 데몬이 꺼져 있다. 세션마다 `dockerd`를 직접 띄워야 한다. 띄운 뒤 MySQL, Redis 이미지 실행을 확인했다 |
+| Maven Central, Gradle 플러그인 저장소, Docker Hub, GHCR | 접근된다 |
+| Terraform, k6 | 설치되어 있지 않다. Terraform 본체와 NCP 프로바이더는 내려받을 수 있고, k6는 Docker 이미지로 실행된다 |
+| NCP API (`ncloud.apigw.ntruss.com`), CLOVA Studio API (`clovastudio.stream.ntruss.com`) | 네트워크는 통한다 |
+| NCP 포털 (`www.ncloud.com`) | 접속되지 않는다. 요금 계산기는 사용자가 직접 확인한다 |
+
+- **`terraform apply`는 사용자 PC에서 실행한다.** NCP API는 요청마다 비밀 키로 서명해야 해서 비밀 키가 세션 안에 있어야 한다. 세션에는 비밀 키를 두지 않는다. 세션에서는 Terraform 코드 작성과 문법 검증까지 한다.
+- **CLOVA Studio는 세션에서 호출할 수 있다.** API 키를 세션 환경의 자격 증명으로 등록하면 키 값이 코드나 대화에 드러나지 않는다.
+- 세션 안에서는 코드 작성, 로컬 Docker 기반 테스트, 더미 데이터 생성까지 한다.
 
 ## 9. 관측
 
@@ -530,7 +541,9 @@ webtoon-backend-lab/
 ```
 
 - 설계 단계의 변경은 `main`에 직접 푸시한다. 구현 단계부터는 작업 단위마다 브랜치와 PR을 만들고, PR 본문에 영향 범위와 테스트 방법을 적는다.
-- 언어·프레임워크 버전(제안): Java 21, Spring Boot 최신 안정 버전, Gradle. 프로젝트를 생성할 때 확정한다.
+- 언어·프레임워크 버전(제안): Java 21, Spring Boot 4.1.x, Gradle 래퍼. 2026-11-23 기준 최신은 4.2.0이지만 막 나온 버전이라 주변 라이브러리 호환이 확인된 4.1 계열을 쓴다.
+- 영속성(제안): Spring Data JPA를 기본으로 하고, 대량 처리와 락 비교용 쿼리는 JdbcTemplate으로 직접 쓴다.
+- 스키마 변경 이력(제안): Flyway.
 
 ### ADR
 
@@ -585,7 +598,7 @@ Redis, MySQL InnoDB 락과 격리 수준, MySQL 복제, Spring Batch, Kafka, pgv
 | 공개 서브넷에서 ACG를 잘못 설정한다 | 저장소가 인터넷에 노출 | 내부 주소 바인딩, 비밀번호, 허용 규칙 한정 (8.2) |
 | CLOVA Studio 호출 한도가 낮다 | 더미 데이터와 임베딩 생성 지연 | 1일차에 생성을 시작해 백그라운드로 돌린다. 서비스 앱 전환 가능 여부 확인 |
 | `mid-1`에 Redis, Kafka, PostgreSQL이 같이 있다 | 측정값 간섭 | 측정 기간에 사양 상향. 핵심 문제 측정 때는 알림 소비를 끈다 |
-| 세션에서 NCP에 접근하지 못한다 | 인프라 작업을 Claude가 직접 못 한다 | 사용자가 로컬에서 실행하거나 허용 목록에 추가 |
+| 세션에 NCP 비밀 키를 둘 수 없다 | 서버 생성과 접속을 Claude가 직접 못 한다 | 사용자가 PC에서 실행한다. 세션은 코드와 문법 검증까지 맡는다 |
 | 7일차 반납 누락 | 만료 후 청구 | `terraform destroy` 후 콘솔에서 서버, 디스크, 공인 IP, 이미지를 직접 확인 |
 
 ## 16. 사용자가 정하거나 확인할 것
@@ -596,7 +609,8 @@ Redis, MySQL InnoDB 락과 격리 수준, MySQL 복제, Spring Batch, Kafka, pgv
 4. 기간별 사양 구성(8.1)에 동의하는지
 5. 부하 테스트 도구를 k6로 할지
 6. `PENDING` 댓글을 먼저 보여 줄지 숨길지
-7. `terraform apply`를 사용자 PC에서 할지, 세션에 NCP 접근을 허용할지
+7. Spring Boot 4.1.x, JPA + JdbcTemplate, Flyway 조합에 동의하는지
+8. 사용자 PC에 Terraform이 설치되어 있는지, NCP 액세스 키와 CLOVA Studio API 키를 발급했는지
 
 ## 참고 자료
 
