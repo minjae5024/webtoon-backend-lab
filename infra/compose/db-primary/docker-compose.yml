@@ -25,5 +25,19 @@ services:
       timeout: 3s
       retries: 30
 
+  # exporter 계정은 원본의 초기화가 만들고 복제본에도 복제된다(db-primary/init/01-users.sh)
+  mysqld-exporter:
+    image: quay.io/prometheus/mysqld-exporter:v0.17.2
+    restart: unless-stopped
+    ports:
+      - "9104:9104"
+    command:
+      - --mysqld.address=10.10.1.21:3306
+      - --mysqld.username=exporter
+      # 교착 상태 횟수(lock_deadlocks)는 information_schema.innodb_metrics에만 있다
+      - --collect.info_schema.innodb_metrics
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${DB_EXPORTER_PASSWORD}
+
 volumes:
   mysql-data:

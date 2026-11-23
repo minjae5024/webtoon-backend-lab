@@ -1,0 +1,10 @@
+# 예행은 한 장비라 서버 지표와 로그 수집은 edge-1에만 띄운다(fakebin/ssh가 다른 서버는 건너뛴다).
+# 이 장비의 모든 컨테이너 로그가 edge-1 이름으로 모인다.
+services:
+  node-exporter:
+    network_mode: "container:edge-nginx-1"
+    # 컨테이너 안에서 Docker를 돌리는 환경에서는 루트를 rslave로 붙일 수 없어 호스트 파일 시스템은 보지 않는다
+    volumes: !reset []
+    command: !reset []
+  alloy:
+    network_mode: "container:edge-nginx-1"

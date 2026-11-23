@@ -1,0 +1,26 @@
+# 모든 서버에 띄운다. 서버 지표(node-exporter, 9100)와 컨테이너 로그 전송(Alloy → edge-1의 Loki).
+services:
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    restart: unless-stopped
+    # 컨테이너가 아니라 서버 자신의 CPU, 메모리, 디스크, 네트워크를 본다
+    network_mode: host
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+  alloy:
+    image: grafana/alloy:v1.9.1
+    restart: unless-stopped
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      # 로그에 붙일 서버 이름. deploy.sh가 서버마다 쓴다.
+      HOST_NAME: ${HOST_NAME}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+
+volumes:
+  alloy-data:

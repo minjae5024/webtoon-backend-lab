@@ -113,6 +113,14 @@ run "only_edge_is_reachable_from_internet" {
   }
 
   assert {
+    condition = alltrue([
+      for rule in ncloud_access_control_group_rule.edge.inbound :
+      contains(["80", "443"], rule.port_range) if rule.ip_block == "0.0.0.0/0"
+    ])
+    error_message = "edge ACG가 인터넷에 여는 포트는 80과 443뿐이어야 한다 (Prometheus, Loki는 VPC 안에서만)"
+  }
+
+  assert {
     condition     = ncloud_route.private_default.target_type == "NATGW" && ncloud_route.private_default.destination_cidr_block == "0.0.0.0/0"
     error_message = "사설 서브넷의 기본 경로는 NAT Gateway여야 한다"
   }

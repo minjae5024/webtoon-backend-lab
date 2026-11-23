@@ -1,0 +1,40 @@
+// 이 서버의 모든 컨테이너 로그를 edge-1의 Loki로 보낸다.
+// 꼬리표: host(서버), role(Compose 프로젝트 = 역할), service(Compose 서비스), container
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "role"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.write.edge.receiver]
+}
+
+loki.write "edge" {
+  endpoint {
+    url = "http://10.10.0.11:3100/loki/api/v1/push"
+  }
+  external_labels = { host = sys.env("HOST_NAME") }
+}

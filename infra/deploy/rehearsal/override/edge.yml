@@ -7,3 +7,7 @@ services:
     networks:
       serialnet: { ipv4_address: 10.10.0.11 }
       outside: { ipv4_address: 172.31.250.11 }
+  # 모니터링은 nginx와 같은 네트워크 공간(10.10.0.11)에서 듣는다
+  prometheus: { network_mode: "service:nginx", ports: !reset [] }
+  loki: { network_mode: "service:nginx", ports: !reset [] }
+  grafana: { network_mode: "service:nginx", ports: !reset [] }

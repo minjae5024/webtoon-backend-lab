@@ -9,6 +9,7 @@
 | `setup-replication.sh` | db-2를 db-1의 복제본으로 붙인다 |
 | `load-data.sh [규모] [기준 날짜]` | db-1에서 더미 데이터를 만들어 적재하고, 캐시를 비우고, 검색 색인을 다시 만든다 |
 | `rehearsal/run.sh` | 위 스크립트를 로컬 Docker에서 그대로 돌려 본다 |
+| `rehearsal/check-monitoring.py` | 예행에서 지표·로그 수집과 Grafana 대시보드 질의를 확인한다 |
 
 | 역할 | 서버 | 띄우는 것 |
 |---|---|---|
@@ -16,7 +17,10 @@
 | `db-primary` | db-1 (10.10.1.21) | MySQL 원본 |
 | `db-replica` | db-2 (10.10.1.22) | MySQL 복제본 |
 | `app` | app-1~3 (10.10.1.11~13) | 앱. app-1만 worker와 가짜 판별 서버를 맡는다 |
-| `edge` | edge-1 (10.10.0.11, 공인 IP) | nginx |
+| `edge` | edge-1 (10.10.0.11, 공인 IP) | nginx, Prometheus(9090), Loki(3100), Grafana(127.0.0.1:3000) |
+| `agent` | 모든 서버 | node-exporter(9100), Alloy(컨테이너 로그 → Loki) |
+
+저장소 서버에는 지표 수집기가 함께 뜬다: mysqld-exporter(9104), redis_exporter(9121 캐시, 9122 집계), kafka-exporter(9308), postgres-exporter(9187).
 
 ## 1. 준비
 
@@ -69,10 +73,14 @@ infra/deploy/deploy.sh app
 infra/deploy/load-data.sh full
 ```
 
-마지막으로 입구를 연다.
+입구와 모니터링을 띄우고, 모든 서버에 지표·로그 수집기를 띄운다.
 
 ```bash
 infra/deploy/deploy.sh edge
+```
+
+```bash
+infra/deploy/deploy.sh agent
 ```
 
 ## 3. 확인
@@ -89,14 +97,29 @@ ssh app-1 curl -s http://10.10.1.11:8080/actuator/health
 ssh db-2 "cd /opt/serial/db-replica && docker compose exec -T mysql sh -c 'MYSQL_PWD=\$MYSQL_ROOT_PASSWORD mysql -uroot -e \"SHOW REPLICA STATUS\G\"'" | grep -E "Running:|Behind"
 ```
 
+Grafana는 edge-1의 127.0.0.1에만 열려 있다. SSH 터널로 들어간다. 계정은 `admin`, 비밀번호는 `servers.env`의 `GRAFANA_ADMIN_PASSWORD`다.
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 edge-1
+```
+
+브라우저에서 `http://localhost:3000`을 연다. 첫 화면이 "연재 플랫폼 개요" 대시보드다. Prometheus의 수집 대상은 아래로 본다.
+
+```bash
+ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python3 -c "import json,sys; [print(t['health'], t['labels']['job'], t['labels'].get('host')) for t in json.load(sys.stdin)['data']['activeTargets']]"
+```
+
+로그는 Grafana의 Explore에서 Loki를 고르고 `{role="app"} |= "ERROR"`처럼 찾는다. nginx 접근 로그의 `rid=`와 앱 로그 줄의 `[...]`가 같은 요청 식별자다.
+
 외부에서는 공개 경로(GET `/series`, `/series/{id}`, `/series/{id}/episodes`, `/updates/today`, `/rankings/realtime`, `/search/mood`, `/episodes/{id}/comments`)만 열리고, 나머지는 403이어야 한다. VPC 안과 `ADMIN_CIDRS`에서는 전부 열린다.
 
 ## 4. 바꾸기
 
 - 앱 새 버전: main에 병합하면 CI가 이미지를 올린다. `deploy.sh app`을 다시 실행한다.
 - 측정 방식 전환: `servers.env`의 `CACHE_STRATEGY`, `PURCHASE_LOCK`, `VIEW_COUNT_MODE`를 고치고 `deploy.sh app`.
-- 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`으로 고치고 `deploy.sh app`, `deploy.sh edge`.
+- 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
 - 특정 커밋으로 되돌리기: `APP_IMAGE`의 태그를 `latest` 대신 커밋 해시로 바꾸고 `deploy.sh app`.
+- Docker Hub가 `429 Too Many Requests`를 돌려줄 때: 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로 익명 요청 한도를 함께 쓴다. `deploy.sh`는 버전을 고정한 이미지를 서버에 없을 때만 받지만, 처음 띄울 때 걸리면 서버에서 `docker login`(무료 계정)을 한 뒤 다시 실행한다. Prometheus 계열 이미지는 quay.io에서 받는다.
 - GHCR 토큰이 없을 때: PC에서 이미지를 직접 옮긴다.
 
   ```bash
@@ -121,5 +144,9 @@ infra/deploy/rehearsal/run.sh down
 
 - 서버의 고정 IP를 가진 Docker 네트워크(10.10.0.0/16)를 만들고, 역할마다 `rehearsal/override/<역할>.yml`을 덧붙인다. mid-1의 네 컨테이너는 IP 하나를 함께 쓴다.
 - `ssh`는 `rehearsal/fakebin/ssh`가 가로채 이 장비에서 실행한다. 서버의 `/opt/serial`은 `rehearsal/.work/opt`로 바뀐다.
-- `smoke`는 `load-data.sh small`로 적재한 뒤 복제와 쓰기 차단을 확인하고, 외부 사용자(172.31.250.50), 관리자 PC(172.31.250.99), VPC 안(10.10.1.41) 세 위치에서 경로 제한을 확인한다.
+- `smoke`는 `load-data.sh small`로 적재한 뒤 아래를 확인한다.
+  - 복제와 복제본 쓰기 차단
+  - 외부 사용자(172.31.250.50), 관리자 PC(172.31.250.99), VPC 안(10.10.1.41) 세 위치에서 경로 제한
+  - Prometheus 수집 대상이 전부 up인지, Loki에 앱 로그가 들어오는지, Grafana 데이터 소스와 대시보드, 대시보드 질의가 오류 없이 실행되는지
+- 한 장비라 서버 지표·로그 수집기(agent)는 edge-1에만 띄운다. 이 장비의 모든 컨테이너 로그가 edge-1 이름으로 모인다.
 - 서버 사이의 네트워크 지연, ACG, NAT Gateway는 확인하지 못한다. 그것은 서버 예행에서 본다.

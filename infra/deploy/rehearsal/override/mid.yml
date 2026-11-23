@@ -1,6 +1,7 @@
 networks:
   serialnet: { external: true }
 services:
+  # 서버의 mid-1처럼 IP 하나(10.10.1.31)를 네 저장소와 수집기가 함께 쓴다
   host:
     image: busybox:1.36
     command: ["sleep", "infinity"]
@@ -18,3 +19,7 @@ services:
     ports: !reset []
     environment: { KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m" }
   postgres: { network_mode: "service:host", ports: !reset [] }
+  redis-cache-exporter: { network_mode: "service:host", ports: !reset [] }
+  redis-counter-exporter: { network_mode: "service:host", ports: !reset [] }
+  kafka-exporter: { network_mode: "service:host", ports: !reset [] }
+  postgres-exporter: { network_mode: "service:host", ports: !reset [] }

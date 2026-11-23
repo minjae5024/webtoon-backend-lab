@@ -11,9 +11,14 @@ map $http_x_request_id $request_id_out {
     ""      $request_id;
 }
 
+# 접근 로그는 표준 출력으로 나가 Alloy가 Loki로 보낸다. 앱 로그와 같은 요청 식별자, 앱 응답 시간을 함께 남긴다.
+log_format serial '$remote_addr "$request" $status $body_bytes_sent rt=$request_time '
+                  'urt=$upstream_response_time ua=$upstream_addr rid=$request_id_out';
+
 server {
     listen 80 default_server;
     server_tokens off;
+    access_log /dev/stdout serial;
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";

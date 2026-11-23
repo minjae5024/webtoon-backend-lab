@@ -2,7 +2,7 @@
 # 서버를 만들기 전에 배포 스크립트를 이 장비의 Docker에서 그대로 돌려 본다. 비용이 들지 않는다.
 #
 #   infra/deploy/rehearsal/run.sh up      # 서버 5대를 컨테이너로 흉내 내고 deploy.sh로 전부 띄운다
-#   infra/deploy/rehearsal/run.sh smoke   # load-data.sh로 작은 데이터를 적재하고 복제, 경로 제한을 확인한다
+#   infra/deploy/rehearsal/run.sh smoke   # load-data.sh로 작은 데이터를 적재하고 복제, 경로 제한, 지표·로그 수집을 확인한다
 #   infra/deploy/rehearsal/run.sh down    # 전부 지운다
 #
 # 서버마다 고정 사설 IP를 그대로 쓰도록 10.10.0.0/16 Docker 네트워크를 만들고, 각 역할의 Compose에
@@ -53,7 +53,7 @@ up)
   wait_healthy db-primary-mysql-1 && wait_healthy db-replica-mysql-1
   "$ROOT/infra/deploy/setup-replication.sh"
   "$deploy" app && wait_healthy app-app-1
-  "$deploy" edge
+  "$deploy" edge && "$deploy" agent
   echo "예행 환경 준비 완료. 다음: $0 smoke"
   ;;
 smoke)
@@ -65,11 +65,15 @@ smoke)
   echo "외부 사용자"; curl_from outside 172.31.250.50 outsider http://172.31.250.11 || fail=1
   echo "관리자 PC";   curl_from outside 172.31.250.99 admin http://172.31.250.11 || fail=1
   echo "VPC 안";      curl_from serialnet 10.10.1.41 vpc http://10.10.0.11 || fail=1
+  echo "모니터링"
+  python3 "$HERE/check-monitoring.py" "$(grep ^GRAFANA_ADMIN_PASSWORD "$SERVERS_ENV" | cut -d= -f2)" \
+    "$ROOT/infra/compose/edge/grafana/dashboards/serial-overview.json" || fail=1
   exit $fail
   ;;
 down)
-  for role in edge app db-replica db-primary mid; do
-    [[ -d "$WORK/opt/$role" ]] && (cd "$WORK/opt/$role" && COMPOSE_FILE="docker-compose.yml:$HERE/override/$role.yml" docker compose down -v --remove-orphans)
+  # 작업 폴더의 Compose 파일이 지금 저장소와 다를 수 있으므로 파일 없이 프로젝트 이름으로 지운다
+  for role in agent edge app db-replica db-primary mid; do
+    docker compose -p "$role" down -v --remove-orphans
   done
   docker rm -f rehearsal-registry >/dev/null 2>&1 || true
   docker network rm serialnet outside >/dev/null 2>&1 || true

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 서버에 역할별 Compose를 올리고 띄운다. 사용자 PC에서 실행한다.
 #
-#   infra/deploy/deploy.sh mid | db-primary | db-replica | app | edge
+#   infra/deploy/deploy.sh mid | db-primary | db-replica | app | edge | agent
 #
 # ssh 접속은 terraform output -raw ssh_config로 만든 ~/.ssh/config의 호스트 이름(edge-1, app-1, db-1...)을 쓴다.
-# 처음 띄울 때 순서: mid → db-primary → db-replica → setup-replication.sh → app → edge
+# 처음 띄울 때 순서: mid → db-primary → db-replica → setup-replication.sh → app → load-data.sh → edge → agent
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -20,12 +20,38 @@ push() {
   printf '%s\n' "$@" | ssh "$host" "umask 077 && cat > /opt/serial/$role/.env"
 }
 
+# 버전을 고정한 이미지는 서버에 없을 때만 받는다. 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로
+# 배포마다 전부 다시 확인하면 익명 요청 한도에 걸린다. 앱 이미지만 latest라 매번 받는다.
 up() {
-  local host=$1 role=$2
-  ssh "$host" "cd /opt/serial/$role && docker compose pull -q && docker compose up -d --remove-orphans"
+  local host=$1 role=$2 pull=""
+  [[ $role == app ]] && pull="docker compose pull -q app && "
+  ssh "$host" "cd /opt/serial/$role && ${pull}docker compose up -d --pull missing --remove-orphans" < /dev/null
 }
 
-role=${1:?역할을 지정한다: mid | db-primary | db-replica | app | edge}
+# 지금 떠 있는 서버를 "이름 IP"로 한 줄씩. 고정 IP는 infra/terraform/servers.tf와 같다.
+servers() {
+  printf '%s\n' "edge-1 10.10.0.11" "mid-1 10.10.1.31" "db-1 10.10.1.21" "db-2 10.10.1.22"
+  local index=1 ip
+  for ip in $APP_SERVERS; do
+    echo "app-$index $ip"
+    index=$((index + 1))
+  done
+  if [[ "${LOAD_SERVER:-false}" == true ]]; then echo "load-1 10.10.1.41"; fi
+}
+
+# Prometheus file_sd 형식의 수집 대상: targets app | node
+targets() {
+  local name ip
+  while read -r name ip; do
+    if [[ $1 == node ]]; then
+      printf -- '- targets: ["%s:9100"]\n  labels: { host: %s }\n' "$ip" "$name"
+    elif [[ $name == app-* ]]; then
+      printf -- '- targets: ["%s:8080"]\n  labels: { host: %s }\n' "$ip" "$name"
+    fi
+  done < <(servers)
+}
+
+role=${1:?역할을 지정한다: mid | db-primary | db-replica | app | edge | agent}
 case "$role" in
   mid)
     push mid-1 mid "REDIS_CACHE_PASSWORD=$REDIS_CACHE_PASSWORD" "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" \
@@ -40,7 +66,8 @@ case "$role" in
     up db-1 db-primary
     ;;
   db-replica)
-    push db-2 db-replica "DB_ROOT_PASSWORD=$DB_ROOT_PASSWORD" "MYSQL_BUFFER_POOL=$MYSQL_BUFFER_POOL"
+    push db-2 db-replica "DB_ROOT_PASSWORD=$DB_ROOT_PASSWORD" "DB_EXPORTER_PASSWORD=$DB_EXPORTER_PASSWORD" \
+      "MYSQL_BUFFER_POOL=$MYSQL_BUFFER_POOL"
     up db-2 db-replica
     ;;
   app)
@@ -68,8 +95,19 @@ case "$role" in
     for ip in $APP_SERVERS; do upstreams+="server $ip:8080 max_fails=3 fail_timeout=5s; "; done
     allow=""
     for cidr in $ADMIN_CIDRS; do allow+="allow $cidr; "; done
-    push edge-1 edge "APP_UPSTREAMS=$upstreams" "ADMIN_ALLOW=$allow"
+    push edge-1 edge "APP_UPSTREAMS=$upstreams" "ADMIN_ALLOW=$allow" "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD"
+    for kind in app node; do
+      targets "$kind" | ssh edge-1 "mkdir -p /opt/serial/edge/prometheus/targets && cat > /opt/serial/edge/prometheus/targets/$kind.yml"
+    done
     up edge-1 edge
+    ;;
+  agent)
+    # 서버 지표와 로그 전송은 모든 서버에 띄운다. 서버를 늘리거나 줄인 뒤에는 edge와 함께 다시 실행한다.
+    while read -r name _; do
+      push "$name" agent "HOST_NAME=$name"
+      up "$name" agent
+      echo "  $name"
+    done < <(servers)
     ;;
   *)
     echo "모르는 역할: $role" >&2; exit 1

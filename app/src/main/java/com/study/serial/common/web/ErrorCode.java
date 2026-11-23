@@ -15,7 +15,8 @@ public enum ErrorCode {
 	WALLET_CONFLICT(HttpStatus.CONFLICT, "동시에 들어온 다른 구매와 충돌했다. 다시 시도한다"),
 	IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더가 필요하다 (영문, 숫자, -, _ 64자 이내)"),
 	IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "같은 Idempotency-Key로 다른 요청을 보냈다"),
-	REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "같은 Idempotency-Key의 요청을 처리하는 중이다");
+	REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "같은 Idempotency-Key의 요청을 처리하는 중이다"),
+	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했다. X-Request-Id로 로그를 찾는다");
 
 	private final HttpStatus status;
 

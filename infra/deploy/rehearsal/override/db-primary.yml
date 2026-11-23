@@ -4,3 +4,4 @@ services:
   mysql:
     ports: !reset []
     networks: { serialnet: { ipv4_address: 10.10.1.21 } }
+  mysqld-exporter: { network_mode: "service:mysql", ports: !reset [] }

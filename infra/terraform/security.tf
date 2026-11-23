@@ -55,6 +55,13 @@ resource "ncloud_access_control_group_rule" "edge" {
   }
 
   inbound {
+    protocol    = "TCP"
+    ip_block    = local.vpc_cidr
+    port_range  = "9090"
+    description = "prometheus remote write from vpc"
+  }
+
+  inbound {
     protocol    = "ICMP"
     ip_block    = local.vpc_cidr
     description = "ping from vpc"

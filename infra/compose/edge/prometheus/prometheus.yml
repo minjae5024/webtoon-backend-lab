@@ -1,0 +1,44 @@
+# 부하 테스트 한 번이 몇 분이라 수집 간격을 5초로 짧게 둔다.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # 앱 서버와 서버 지표의 대상은 띄운 서버 수에 따라 바뀌므로 deploy.sh가 targets/에 쓴다.
+  - job_name: app
+    metrics_path: /actuator/prometheus
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/app.yml]
+
+  - job_name: node
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/node.yml]
+
+  - job_name: mysql
+    static_configs:
+      - targets: ["10.10.1.21:9104"]
+        labels: { host: db-1, mysql: primary }
+      - targets: ["10.10.1.22:9104"]
+        labels: { host: db-2, mysql: replica }
+
+  - job_name: redis
+    static_configs:
+      - targets: ["10.10.1.31:9121"]
+        labels: { host: mid-1, redis: cache }
+      - targets: ["10.10.1.31:9122"]
+        labels: { host: mid-1, redis: counter }
+
+  - job_name: kafka
+    static_configs:
+      - targets: ["10.10.1.31:9308"]
+        labels: { host: mid-1 }
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["10.10.1.31:9187"]
+        labels: { host: mid-1 }
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: { host: edge-1 }

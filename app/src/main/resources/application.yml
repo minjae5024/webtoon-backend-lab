@@ -91,6 +91,11 @@ app:
     # false면 HTTP 요청만 받는다. 스케줄 작업과 메시지 소비는 worker 인스턴스만 한다.
     enabled: ${APP_WORKER_ENABLED:true}
 
+logging:
+  pattern:
+    # 로그 줄마다 요청 식별자를 붙인다(common.web.RequestIdFilter). nginx 접근 로그의 request_id와 같은 값이다
+    correlation: "[%X{requestId:-}] "
+
 management:
   endpoints:
     web:
