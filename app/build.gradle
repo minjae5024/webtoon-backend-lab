@@ -50,4 +50,9 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// CI에서 보고서 산출물을 못 올려도 실패 원인을 로그에서 볼 수 있게 한다
+	testLogging {
+		events 'failed'
+		exceptionFormat 'full'
+	}
 }

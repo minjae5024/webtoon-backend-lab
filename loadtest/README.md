@@ -1,0 +1,90 @@
+# 부하 테스트와 장애 주입
+
+k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사용자 PC에서 실행하고, k6는 부하 발생기(`load-1`)에서 Docker로 돈다. 도구 선택 근거는 [ADR 0013](../docs/adr/0013-부하-테스트는-k6로-한다.md)에 있다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `run.sh ids` | 대상 ID(작품, 무료·유료·인기 회차, 잔액이 넉넉한 회원, 다음 공개 회차)를 복제본에서 뽑아 `load-1`에 둔다 |
+| `run.sh <시나리오> [이름=값 ...]` | 시나리오를 돌리고 `results/`에 k6 요약(JSON)과 측정 조건(Markdown)을 남긴다 |
+| `run.sh verify-purchases` | 구매 측정 뒤 잔액과 원장이 맞는지 점검한다 |
+| `run.sh views-total` | 원본의 조회수 합계. 조회 측정 전후에 재서 반영률을 본다 |
+| `chaos.sh <주입> start\|stop` | 장애를 주입하고 되돌린다. 시각을 `results/chaos.log`와 Grafana 주석에 남긴다 |
+
+## 준비
+
+1. Terraform `load_test = true`로 `app-2`, `app-3`, `load-1`을 만든다. 비용이 드므로 예상 비용을 확인한 뒤 실행한다.
+2. `infra/deploy/servers.env`에서 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 바꾸고 `app`, `edge`, `agent`를 다시 배포한다. (`infra/deploy/README.md` 4)
+3. 대상 ID를 뽑는다. 데이터를 다시 넣으면 다시 뽑는다.
+
+   ```bash
+   loadtest/run.sh ids
+   ```
+
+4. 핵심 문제 3개는 알림 소비를 끈 채로 잰다(`docs/design.md` 10). `servers.env`의 `NOTIFICATION_CONSUME=false`로 배포하거나, 떠 있는 앱에서 끈다.
+
+   ```bash
+   loadtest/chaos.sh consumers start
+   ```
+
+## 시나리오
+
+| 시나리오 | 대상 문제 | 주요 설정 | 비교할 방식 (`servers.env`) |
+|---|---|---|---|
+| `publish-spike` | 1. 정시 공개 | `PEAK_RPS`(2000), `BASE_RPS`(100), `PUBLISH_AT`(기본 다음 공개 시각) | `CACHE_STRATEGY` = none, ttl, lock, prewarm |
+| `views-likes` | 2. 조회수·좋아요 | `RATE`(1000), `DURATION`(3m), `HOT_SHARE`(0.8) | `VIEW_COUNT_MODE` = direct, redis, memory |
+| `purchase` | 3. 유료 구매 | `MODE`=realistic·contention·duplicate, `BURST`(100), `RATE`, `DURATION` | `PURCHASE_LOCK` = none, pessimistic, optimistic, conditional |
+| `mixed` | 전체 기준 처리량, 장애 주입의 배경 부하 | `RATE`(500), `DURATION`(10m) | - |
+
+- `publish-spike`은 공개 1분 전부터 평소 부하를 흘리고, 공개 시각에 급증 부하를 넣는다. 공개 시각 5분 안쪽에서 시작한다. 더미 데이터의 공개 시각은 22:00(KST)다.
+- `publish-spike`의 `visibility`는 가상 사용자 하나가 공개 시각 전후로 0.2초마다 목록을 확인한다. 새 회차가 처음 보일 때까지 걸린 시간이 `publish_visible_delay_ms`다. 공개 구간 키는 정각 공개를 전제로 한다. 정각이 아닌 시각에 공개한 회차는 TTL(60초)만큼 늦게 보일 수 있다. 로컬 예행에서 실제로 55초가 걸렸다.
+- `purchase`의 `contention`은 `http.batch`로 한 지갑에 `BURST`건을 한꺼번에 보낸다. k6는 기본으로 호스트당 6건까지만 동시에 보내므로 `batchPerHost`를 `BURST`로 늘려 두었다.
+- 방식을 바꾸려면 `servers.env`를 고치고 앱만 다시 배포한다.
+
+  ```bash
+  infra/deploy/deploy.sh app
+  ```
+
+## 결과 기록
+
+- `results/<시각>-<시나리오>.md`에 다음을 적는다. 이 값을 `docs/problems/`의 표로 옮긴다.
+  - 조건: 시나리오 설정, 실행 시각, 앱 서버 수, 측정 방식
+  - k6 요약: 요청 수, 실패율, 응답 시간 분포, 검사별 통과 수
+  - 그 구간의 Grafana 링크
+- 서버 사양, 데이터 규모 같은 나머지 조건은 `NOTE=`로 남긴다. 커밋 해시도 함께 적는다.
+
+  ```bash
+  NOTE="본 가동, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse --short HEAD)" loadtest/run.sh views-likes
+  ```
+
+- 수치는 k6와 Prometheus가 잰 값만 옮긴다. 다시 돌린 결과가 다르면 둘 다 남긴다.
+- 조회 반영률: `views-total`을 시나리오 전에 한 번 잰다. 시나리오가 끝나고 2분 뒤(분 단위 버킷이 반영된 뒤)에 다시 잰다. 증가분을 결과의 `/episodes/{id} 200` 통과 수와 비교한다. 로컬 예행에서는 425건을 보내 425건이 반영됐다.
+- 구매 정확성: 시나리오마다 `verify-purchases`를 돌린다. `none` 방식은 어긋나는 것이 정상이다. 로컬 예행에서 `none`으로 한 지갑에 100건을 동시에 보내자 잔액과 원장이 어긋난 회원이 나왔다.
+
+## 장애 주입
+
+`mixed`를 배경 부하로 돌리면서 주입한다. 결과는 [`docs/incidents/`](../docs/incidents/)에 템플릿 형식으로 쓴다.
+
+| 주입 | `start` | `stop` |
+|---|---|---|
+| `cache-redis` | 캐시용 Redis 중지 | 다시 띄움 |
+| `counter-redis` | 집계용 Redis 중지 | 다시 띄움 |
+| `consumers` | 알림 소비 멈춤(메시지가 쌓인다) | 다시 시작(따라잡는 시간을 본다) |
+| `push-delay` | 가짜 푸시 한 번에 `LATENCY_MS`(2000) | 정상 |
+| `llm-delay` | 가짜 LLM 응답에 `LATENCY_MS`(5000) | 정상 |
+| `llm-fail` | 가짜 LLM이 `FAILURE_RATE`(1) 비율로 503 | 정상 |
+| `replica` | MySQL 복제본 중지 | 다시 띄움 |
+
+```bash
+loadtest/chaos.sh cache-redis start
+```
+
+```bash
+loadtest/chaos.sh cache-redis stop
+```
+
+## 로컬 예행에서 확인한 것 (2026-11-23)
+
+`infra/deploy/rehearsal`의 환경(소규모 데이터, 한 장비)에서 모든 시나리오와 주입을 작게 돌려 보았다. 스크립트가 도는지만 확인했다. 수치는 측정값이 아니라 `results/`에 남기지 않았다.
+
+- k6 v2.4.0의 `experimental-prometheus-rw` 출력으로 시나리오·경로별 측정값이 Prometheus에 들어왔다.
+- 7가지 주입의 시작과 종료가 동작했고, Grafana 주석 14개가 남았다.

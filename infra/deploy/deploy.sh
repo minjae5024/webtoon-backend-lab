@@ -76,11 +76,13 @@ case "$role" in
     for _ in $APP_SERVERS; do
       host="app-$index"
       worker=$([[ $index -eq 1 ]] && echo true || echo false)
+      consume=$([[ $worker == true && ${NOTIFICATION_CONSUME:-true} == true ]] && echo true || echo false)
       # 이미지가 비공개 GHCR에 있으면 읽기 토큰으로 로그인한다. 공개 이미지나 이미 로그인한 서버는 건너뛴다.
       if [[ -n "${GHCR_TOKEN:-}" ]]; then
         echo "$GHCR_TOKEN" | ssh "$host" "docker login ghcr.io -u '$GHCR_USER' --password-stdin > /dev/null"
       fi
-      push "$host" app "APP_IMAGE=$APP_IMAGE" "APP_WORKER_ENABLED=$worker" "FAKE_LLM_ENABLED=$worker" \
+      push "$host" app "APP_IMAGE=$APP_IMAGE" "APP_WORKER_ENABLED=$worker" "APP_NOTIFICATION_CONSUME=$consume" \
+        "FAKE_LLM_ENABLED=$worker" \
         "DB_PASSWORD=$DB_PASSWORD" "REDIS_CACHE_PASSWORD=$REDIS_CACHE_PASSWORD" \
         "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD" \
         "CACHE_STRATEGY=$CACHE_STRATEGY" "PURCHASE_LOCK=$PURCHASE_LOCK" "VIEW_COUNT_MODE=$VIEW_COUNT_MODE" \

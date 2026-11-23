@@ -51,7 +51,7 @@ class NotificationFanout {
 	}
 
 	@KafkaListener(id = "notification-fanout", topics = NotificationMessages.EPISODE_PUBLISHED,
-			groupId = "notification-fanout", autoStartup = "${app.worker.enabled:true}")
+			groupId = "notification-fanout", autoStartup = "${app.notification.consume:${app.worker.enabled:true}}")
 	void onEpisodePublished(String payload) throws Exception {
 		EpisodePublished event = this.json.readValue(payload, EpisodePublished.class);
 		List<CompletableFuture<?>> sends = new ArrayList<>();

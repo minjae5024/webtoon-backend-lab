@@ -96,6 +96,27 @@ class NotificationFlowTest extends IntegrationTest {
 	}
 
 	@Test
+	@DisplayName("소비를 멈춘 동안 알림은 쌓이기만 하고, 다시 시작하면 빠짐없이 적재된다")
+	void pausedConsumersCatchUpAfterResume() {
+		// 그룹 참여가 끝나기 전에 멈추면 재조정이 끝나지 않아, 다시 시작한 소비자가 한참 동안 파티션을 배정받지 못했다
+		awaitAssignment();
+		assertThat(this.mvc.post().uri("/admin/notifications/consumers?running=false")).hasStatusOk()
+			.bodyJson()
+			.extractingPath("$.notification-fanout")
+			.isEqualTo(false);
+
+		publishAndRelay();
+
+		await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5)).until(() -> notifications() == 0);
+
+		assertThat(this.mvc.post().uri("/admin/notifications/consumers?running=true")).hasStatusOk()
+			.bodyJson()
+			.extractingPath("$.notification-sender")
+			.isEqualTo(true);
+		awaitNotifications(SUBSCRIBERS);
+	}
+
+	@Test
 	@DisplayName("일시적인 푸시 실패는 다시 시도해 결국 모두 적재된다")
 	void retriesTransientFailure() {
 		this.fakePush.failNext(2);
@@ -122,6 +143,13 @@ class NotificationFlowTest extends IntegrationTest {
 		assertThat(this.replayer.replay(100)).isEqualTo(3);
 
 		awaitNotifications(SUBSCRIBERS);
+	}
+
+	private void awaitAssignment() {
+		await().atMost(Duration.ofSeconds(30))
+			.until(() -> NotificationController.CONSUMERS.stream()
+				.map(this.listeners::getListenerContainer)
+				.allMatch(c -> c.getAssignedPartitions() != null && !c.getAssignedPartitions().isEmpty()));
 	}
 
 	private void publishAndRelay() {

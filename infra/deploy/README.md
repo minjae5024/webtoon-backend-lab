@@ -116,7 +116,8 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
 ## 4. 바꾸기
 
 - 앱 새 버전: main에 병합하면 CI가 이미지를 올린다. `deploy.sh app`을 다시 실행한다.
-- 측정 방식 전환: `servers.env`의 `CACHE_STRATEGY`, `PURCHASE_LOCK`, `VIEW_COUNT_MODE`를 고치고 `deploy.sh app`.
+- 측정 방식 전환: `servers.env`의 `CACHE_STRATEGY`, `PURCHASE_LOCK`, `VIEW_COUNT_MODE`를 고치고 `deploy.sh app`. 부하 테스트와 장애 주입은 `loadtest/README.md`에 있다.
+- 알림 소비: `NOTIFICATION_CONSUME=false`로 배포하면 app-1의 알림 소비자가 멈춘 채로 뜬다. 떠 있는 동안에는 `loadtest/chaos.sh consumers start|stop`으로 바꾼다.
 - 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
 - 특정 커밋으로 되돌리기: `APP_IMAGE`의 태그를 `latest` 대신 커밋 해시로 바꾸고 `deploy.sh app`.
 - Docker Hub가 `429 Too Many Requests`를 돌려줄 때: 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로 익명 요청 한도를 함께 쓴다. `deploy.sh`는 버전을 고정한 이미지를 서버에 없을 때만 받지만, 처음 띄울 때 걸리면 서버에서 `docker login`(무료 계정)을 한 뒤 다시 실행한다. Prometheus 계열 이미지는 quay.io에서 받는다.

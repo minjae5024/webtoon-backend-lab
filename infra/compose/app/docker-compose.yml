@@ -9,6 +9,8 @@ services:
       TZ: UTC
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError}
       APP_WORKER_ENABLED: ${APP_WORKER_ENABLED}
+      # 알림 소비자를 띄울 때 시작할지. worker 인스턴스에서만 true가 될 수 있다(deploy.sh)
+      APP_NOTIFICATION_CONSUME: ${APP_NOTIFICATION_CONSUME:-false}
       DB_URL: jdbc:mysql://10.10.1.21:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC
       DB_REPLICA_URL: jdbc:mysql://10.10.1.22:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC
       DB_USERNAME: serial

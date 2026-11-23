@@ -54,7 +54,7 @@ class NotificationSender {
 
 	@KafkaListener(id = "notification-sender", topics = NotificationMessages.NOTIFICATION_SEND,
 			groupId = "notification-sender", concurrency = "${app.notification.sender-concurrency:3}",
-			autoStartup = "${app.worker.enabled:true}")
+			autoStartup = "${app.notification.consume:${app.worker.enabled:true}}")
 	void onBatch(String payload) {
 		NotificationBatch batch = this.json.readValue(payload, NotificationBatch.class);
 		List<Long> members = this.readOnly.execute(status -> this.jdbc.sql("""

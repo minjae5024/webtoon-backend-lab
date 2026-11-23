@@ -47,6 +47,8 @@ up)
   sed -i -e "s#^APP_IMAGE=.*#APP_IMAGE=$REGISTRY_IMAGE#" -e "s#^ADMIN_CIDRS=.*#ADMIN_CIDRS=172.31.250.99/32#" \
     -e "s#^MYSQL_BUFFER_POOL=.*#MYSQL_BUFFER_POOL=256M#" -e "s#^REDIS_\(CACHE\|COUNTER\)_MAXMEMORY=.*#REDIS_\1_MAXMEMORY=128mb#" \
     -e "s#^GHCR_TOKEN=.*#GHCR_TOKEN=#" "$SERVERS_ENV"
+  # 예행의 Grafana는 nginx와 같은 네트워크 공간(10.10.0.11)에서 듣는다
+  grep -q '^GRAFANA_URL=' "$SERVERS_ENV" || echo 'GRAFANA_URL=http://10.10.0.11:3000' >> "$SERVERS_ENV"
 
   deploy=$ROOT/infra/deploy/deploy.sh
   "$deploy" mid && "$deploy" db-primary && "$deploy" db-replica
