@@ -1,18 +1,46 @@
 package com.study.serial;
 
+import java.time.Instant;
+
+import com.study.serial.support.MutableClock;
+
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
+
+	/** 테스트의 기본 현재 시각. 2026-11-27(금) 21:00 KST */
+	public static final Instant DEFAULT_NOW = Instant.parse("2026-11-27T12:00:00Z");
 
 	@Bean
-	@ServiceConnection
 	MySQLContainer mysqlContainer() {
-		return new MySQLContainer(DockerImageName.parse("mysql:8.4"));
+		return mysql();
+	}
+
+	@Bean
+	DynamicPropertyRegistrar primaryDatabaseProperties(MySQLContainer mysqlContainer) {
+		return registry -> {
+			registry.add("app.datasource.primary.jdbc-url", mysqlContainer::getJdbcUrl);
+			registry.add("app.datasource.primary.username", mysqlContainer::getUsername);
+			registry.add("app.datasource.primary.password", mysqlContainer::getPassword);
+		};
+	}
+
+	@Bean
+	@Primary
+	MutableClock testClock() {
+		return new MutableClock(DEFAULT_NOW);
+	}
+
+	public static MySQLContainer mysql() {
+		return new MySQLContainer(DockerImageName.parse("mysql:8.4")).withDatabaseName("serial")
+			.withUrlParam("connectionTimeZone", "UTC")
+			.withUrlParam("characterEncoding", "UTF-8");
 	}
 
 }

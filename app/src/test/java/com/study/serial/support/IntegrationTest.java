@@ -1,0 +1,50 @@
+package com.study.serial.support;
+
+import java.util.List;
+
+import com.study.serial.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+/**
+ * 실제 MySQL 컨테이너 위에서 애플리케이션 전체를 띄운다. 테스트마다 표를 비우고 시각을 기본값으로 돌린다.
+ * 스케줄 작업은 끄고, 테스트가 필요한 작업을 직접 호출한다. 지표 내보내기는 테스트에서 기본으로 꺼져 있어 켠다.
+ */
+@SpringBootTest(properties = "app.worker.enabled=false")
+@AutoConfigureMockMvc
+@AutoConfigureMetrics
+@Import(TestcontainersConfiguration.class)
+public abstract class IntegrationTest {
+
+	static final List<String> TABLES = List.of("member", "series", "episode", "subscription", "wallet", "wallet_ledger",
+			"purchase", "idempotency_record", "episode_stat", "episode_view_bucket", "episode_like", "episode_comment",
+			"notification", "outbox_event");
+
+	@Autowired
+	protected MockMvcTester mvc;
+
+	@Autowired
+	protected JdbcClient jdbc;
+
+	@Autowired
+	protected MutableClock clock;
+
+	protected Fixtures fixtures;
+
+	@BeforeEach
+	void resetDatabaseAndClock() {
+		for (String table : TABLES) {
+			this.jdbc.sql("TRUNCATE TABLE " + table).update();
+		}
+		this.clock.set(TestcontainersConfiguration.DEFAULT_NOW);
+		this.fixtures = new Fixtures(this.jdbc);
+	}
+
+}

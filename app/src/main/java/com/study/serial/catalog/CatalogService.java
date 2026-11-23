@@ -1,0 +1,72 @@
+package com.study.serial.catalog;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
+import com.study.serial.catalog.CatalogDtos.EpisodeSummary;
+import com.study.serial.catalog.CatalogDtos.EpisodeView;
+import com.study.serial.catalog.CatalogDtos.Page;
+import com.study.serial.catalog.CatalogDtos.SeriesDetail;
+import com.study.serial.catalog.CatalogDtos.SeriesSummary;
+import com.study.serial.catalog.CatalogDtos.TodayEpisode;
+import com.study.serial.common.time.TimeConfig;
+import com.study.serial.common.web.ApiException;
+import com.study.serial.common.web.ErrorCode;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 읽기 전용 트랜잭션이라 복제본에서 읽는다. 복제 지연만큼 늦은 데이터가 보일 수 있지만,
+ * 목록과 회차 정보는 그 정도의 지연을 허용한다.
+ */
+@Service
+@Transactional(readOnly = true)
+public class CatalogService {
+
+	static final int TODAY_LIMIT = 500;
+
+	private final CatalogQueries queries;
+
+	private final Clock clock;
+
+	CatalogService(CatalogQueries queries, Clock clock) {
+		this.queries = queries;
+		this.clock = clock;
+	}
+
+	public Page<SeriesSummary> listSeries(String publishDay, String genre, int page, int size) {
+		return Page.of(this.queries.findSeries(publishDay, genre, now(), size + 1, page * size), page, size);
+	}
+
+	public SeriesDetail getSeries(long seriesId) {
+		return this.queries.findSeries(seriesId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+	}
+
+	public Page<EpisodeSummary> listEpisodes(long seriesId, int page, int size) {
+		getSeries(seriesId);
+		return Page.of(this.queries.findVisibleEpisodes(seriesId, now(), size + 1, page * size), page, size);
+	}
+
+	/** 서비스 지역(KST) 기준 오늘 0시부터 지금까지 공개된 회차. */
+	public java.util.List<TodayEpisode> todayEpisodes() {
+		LocalDateTime now = now();
+		LocalDate today = now.atOffset(ZoneOffset.UTC).atZoneSameInstant(TimeConfig.SERVICE_ZONE).toLocalDate();
+		LocalDateTime from = today.atStartOfDay(TimeConfig.SERVICE_ZONE)
+			.withZoneSameInstant(ZoneOffset.UTC)
+			.toLocalDateTime();
+		return this.queries.findPublishedBetween(from, now, TODAY_LIMIT);
+	}
+
+	public EpisodeView getVisibleEpisode(long episodeId) {
+		return this.queries.findVisibleEpisode(episodeId, now())
+			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+	}
+
+	private LocalDateTime now() {
+		return LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+	}
+
+}
