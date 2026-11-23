@@ -42,6 +42,10 @@ public class TestcontainersConfiguration {
 		return registry -> {
 			registry.add("app.redis.cache.host", redisContainer::getHost);
 			registry.add("app.redis.cache.port", () -> redisContainer.getMappedPort(6379));
+			// 집계용은 같은 컨테이너의 1번 DB를 쓴다
+			registry.add("app.redis.counter.host", redisContainer::getHost);
+			registry.add("app.redis.counter.port", () -> redisContainer.getMappedPort(6379));
+			registry.add("app.redis.counter.database", () -> 1);
 		};
 	}
 

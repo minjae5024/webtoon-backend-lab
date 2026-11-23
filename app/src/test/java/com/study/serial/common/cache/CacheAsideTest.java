@@ -52,7 +52,7 @@ class CacheAsideTest {
 	static void startRedis() {
 		redisContainer.start();
 		factory = RedisConfig.connectionFactory(new RedisProperties.Instance(redisContainer.getHost(),
-				redisContainer.getMappedPort(6379), null, Duration.ofMillis(500)));
+				redisContainer.getMappedPort(6379), null, Duration.ofMillis(500), 0));
 		factory.start();
 	}
 
@@ -141,7 +141,7 @@ class CacheAsideTest {
 	@DisplayName("Redis에 닿지 않으면 오류 없이 DB에서 읽는다")
 	void fallsBackToLoaderWhenRedisIsDown() {
 		LettuceConnectionFactory broken = RedisConfig
-			.connectionFactory(new RedisProperties.Instance("127.0.0.1", 1, null, Duration.ofMillis(200)));
+			.connectionFactory(new RedisProperties.Instance("127.0.0.1", 1, null, Duration.ofMillis(200), 0));
 		broken.start();
 		try {
 			StringRedisTemplate down = new StringRedisTemplate(broken);

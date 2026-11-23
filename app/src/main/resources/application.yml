@@ -13,6 +13,13 @@ spring:
       hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
+  batch:
+    job:
+      # 작업은 스케줄러가 매개변수를 정해 직접 실행한다
+      enabled: false
+    jdbc:
+      # 메타데이터 테이블은 Flyway V2가 만든다
+      initialize-schema: never
 
 app:
   datasource:
@@ -35,10 +42,18 @@ app:
       port: ${REDIS_CACHE_PORT:6379}
       password: ${REDIS_CACHE_PASSWORD:}
       timeout: ${REDIS_TIMEOUT:200ms}
+    counter:
+      host: ${REDIS_COUNTER_HOST:localhost}
+      port: ${REDIS_COUNTER_PORT:6380}
+      password: ${REDIS_COUNTER_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:200ms}
   cache:
     # none | ttl | lock | prewarm (common.cache.CacheStrategy)
     strategy: ${CACHE_STRATEGY:prewarm}
     ttl: ${CACHE_TTL:60s}
+  views:
+    # direct | redis | memory (engagement.ViewCountMode)
+    mode: ${VIEW_COUNT_MODE:redis}
   purchase:
     # none | pessimistic | optimistic | conditional (purchase.WalletLock)
     lock: ${PURCHASE_LOCK:conditional}

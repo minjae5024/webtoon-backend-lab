@@ -31,7 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 요청이 어느 쪽에서 읽었는지 확인한다.
  */
 // 캐시를 끄고 DB 라우팅만 본다
-@SpringBootTest(properties = { "app.worker.enabled=false", "app.cache.strategy=none" })
+@SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false", "app.cache.strategy=none",
+		"app.views.mode=direct" })
 @AutoConfigureMockMvc
 @Import(ReadReplicaRoutingTest.TestClock.class)
 class ReadReplicaRoutingTest {

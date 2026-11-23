@@ -10,6 +10,7 @@ import com.study.serial.catalog.CatalogDtos.SeriesDetail;
 import com.study.serial.catalog.CatalogDtos.SeriesSummary;
 import com.study.serial.catalog.CatalogDtos.TodayEpisode;
 import com.study.serial.common.web.CurrentMember;
+import com.study.serial.engagement.ViewCounter;
 import com.study.serial.purchase.PurchaseLookup;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -28,9 +29,12 @@ class CatalogController {
 
 	private final PurchaseLookup purchases;
 
-	CatalogController(CatalogReader catalog, PurchaseLookup purchases) {
+	private final ViewCounter views;
+
+	CatalogController(CatalogReader catalog, PurchaseLookup purchases, ViewCounter views) {
 		this.catalog = catalog;
 		this.purchases = purchases;
+		this.views = views;
 	}
 
 	@GetMapping("/series")
@@ -65,6 +69,10 @@ class CatalogController {
 		EpisodeView view = this.catalog.getVisibleEpisode(episodeId);
 		boolean readable = view.free() || this.purchases.hasPurchased(memberId, episodeId);
 		EpisodeDetail body = EpisodeDetail.of(view, readable);
+		if (readable) {
+			// 본문을 내준 조회만 센다
+			this.views.record(episodeId);
+		}
 		return readable ? ResponseEntity.ok(body) : ResponseEntity.status(402).body(body);
 	}
 

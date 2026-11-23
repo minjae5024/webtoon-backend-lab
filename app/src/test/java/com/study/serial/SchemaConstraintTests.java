@@ -5,13 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
-import javax.sql.DataSource;
-
 import com.study.serial.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,9 +18,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 애플리케이션 방어가 뚫려도 DB가 막아야 하는 것들이다 (docs/design.md 6.3, 7.1, 6.2).
  */
 class SchemaConstraintTests extends IntegrationTest {
-
-	@Autowired
-	DataSource dataSource;
 
 	JdbcTemplate sql;
 
