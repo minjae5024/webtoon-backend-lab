@@ -24,11 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class CatalogController {
 
-	private final CatalogService catalog;
+	private final CatalogReader catalog;
 
 	private final PurchaseLookup purchases;
 
-	CatalogController(CatalogService catalog, PurchaseLookup purchases) {
+	CatalogController(CatalogReader catalog, PurchaseLookup purchases) {
 		this.catalog = catalog;
 		this.purchases = purchases;
 	}
@@ -57,7 +57,7 @@ class CatalogController {
 	}
 
 	/**
-	 * 회차 정보는 복제본에서, 구매 여부는 원본에서 읽는다. 둘을 한 트랜잭션으로 묶지 않는 이유다.
+	 * 회차 정보는 캐시나 복제본에서, 구매 여부는 원본에서 읽는다. 둘을 한 트랜잭션으로 묶지 않는 이유다.
 	 * 유료 회차를 구매하지 않았으면 402와 함께 회차 정보만 돌려준다.
 	 */
 	@GetMapping("/episodes/{episodeId}")

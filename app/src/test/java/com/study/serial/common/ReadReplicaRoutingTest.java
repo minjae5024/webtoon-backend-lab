@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 복제를 걸지 않은 MySQL 두 개를 원본과 복제본으로 둔다. 한쪽에만 넣은 데이터가 보이는지로
  * 요청이 어느 쪽에서 읽었는지 확인한다.
  */
-@SpringBootTest(properties = "app.worker.enabled=false")
+// 캐시를 끄고 DB 라우팅만 본다
+@SpringBootTest(properties = { "app.worker.enabled=false", "app.cache.strategy=none" })
 @AutoConfigureMockMvc
 @Import(ReadReplicaRoutingTest.TestClock.class)
 class ReadReplicaRoutingTest {

@@ -29,6 +29,16 @@ app:
       password: ${DB_REPLICA_PASSWORD:${DB_PASSWORD:}}
       maximum-pool-size: ${DB_REPLICA_POOL_SIZE:20}
       read-only: true
+  redis:
+    cache:
+      host: ${REDIS_CACHE_HOST:localhost}
+      port: ${REDIS_CACHE_PORT:6379}
+      password: ${REDIS_CACHE_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:200ms}
+  cache:
+    # none | ttl | lock | prewarm (common.cache.CacheStrategy)
+    strategy: ${CACHE_STRATEGY:prewarm}
+    ttl: ${CACHE_TTL:60s}
   worker:
     # false면 HTTP 요청만 받는다. 스케줄 작업과 메시지 소비는 worker 인스턴스만 한다.
     enabled: ${APP_WORKER_ENABLED:true}

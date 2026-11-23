@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -32,9 +33,26 @@ public class TestcontainersConfiguration {
 	}
 
 	@Bean
+	GenericContainer<?> redisContainer() {
+		return redis();
+	}
+
+	@Bean
+	DynamicPropertyRegistrar redisProperties(GenericContainer<?> redisContainer) {
+		return registry -> {
+			registry.add("app.redis.cache.host", redisContainer::getHost);
+			registry.add("app.redis.cache.port", () -> redisContainer.getMappedPort(6379));
+		};
+	}
+
+	@Bean
 	@Primary
 	MutableClock testClock() {
 		return new MutableClock(DEFAULT_NOW);
+	}
+
+	public static GenericContainer<?> redis() {
+		return new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
 	}
 
 	public static MySQLContainer mysql() {
