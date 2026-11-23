@@ -1,0 +1,20 @@
+# 비밀 값
+.env
+*.pem
+*.tfvars
+!*.tfvars.example
+
+# Terraform (잠금 파일 .terraform.lock.hcl 은 커밋한다)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# 더미 데이터 생성 결과
+tools/datagen/out/
+
+# IDE, OS
+.idea/
+.vscode/
+*.iml
+.DS_Store

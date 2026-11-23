@@ -127,7 +127,7 @@ flowchart LR
 
 ## 4. 데이터 모델
 
-### 4.1 MySQL 테이블 (초안)
+### 4.1 MySQL 테이블
 
 ```mermaid
 erDiagram
@@ -141,8 +141,8 @@ erDiagram
   episode ||--|| episode_stat : "집계"
   member ||--o{ episode_like : "좋아요"
   episode ||--o{ episode_like : "받음"
-  episode ||--o{ comment : "달림"
-  member ||--o{ comment : "작성"
+  episode ||--o{ episode_comment : "달림"
+  member ||--o{ episode_comment : "작성"
   member ||--o{ notification : "수신"
   episode ||--o{ notification : "대상"
 ```
@@ -151,18 +151,20 @@ erDiagram
 |---|---|---|---|
 | `member` | id, nickname, created_at | PK(id) | 100만 건 |
 | `series` | id, title, author_name, genre, synopsis, publish_day, status | PK(id) | 1천 건 |
-| `episode` | id, series_id, episode_no, title, price, publish_at, status | PK(id), UNIQUE(series_id, episode_no), INDEX(status, publish_at) | 10만 건. price가 0이면 무료. status는 SCHEDULED, PUBLISHED (3.4) |
+| `episode` | id, series_id, episode_no, title, content_url, price, publish_at, status | PK(id), UNIQUE(series_id, episode_no), INDEX(publish_at), INDEX(status, publish_at) | 10만 건. price가 0이면 무료. status는 SCHEDULED, PUBLISHED (3.4). 조회는 publish_at 인덱스를, 상태 전환 작업은 (status, publish_at) 인덱스를 쓴다 |
 | `subscription` | member_id, series_id, created_at | PK(series_id, member_id), INDEX(member_id) | 알림 분배가 작품 기준으로 훑으므로 series_id를 앞에 둔다 |
-| `wallet` | member_id, balance, version | PK(member_id) | 락 방식 비교 대상 |
+| `wallet` | member_id, balance, version | PK(member_id), CHECK(balance >= 0) | 락 방식 비교 대상. 음수 잔액은 DB가 마지막으로 막는다 |
 | `wallet_ledger` | id, member_id, amount, reason, purchase_id, created_at | PK(id), INDEX(member_id) | 잔액 검증의 근거 |
 | `purchase` | id, member_id, episode_id, price, created_at | PK(id), UNIQUE(member_id, episode_id) | 같은 회차 중복 구매의 마지막 방어선 |
-| `idempotency_record` | idempotency_key, member_id, request_hash, status, response_body, created_at | PK(member_id, idempotency_key) | 재시도 요청에 같은 응답을 돌려준다 |
+| `idempotency_record` | idempotency_key, member_id, request_hash, status, response_code, response_body, created_at | PK(member_id, idempotency_key) | 재시도 요청에 같은 응답을 돌려준다 |
 | `episode_stat` | episode_id, view_count, like_count, updated_at | PK(episode_id) | 자주 바뀌는 숫자를 `episode`에서 분리한다 |
 | `episode_view_bucket` | bucket_start, episode_id, view_count | PK(bucket_start, episode_id) | 배치 반영의 멱등성 근거 |
 | `episode_like` | member_id, episode_id, created_at | PK(episode_id, member_id) | 좋아요의 원본 |
-| `comment` | id, episode_id, member_id, content, moderation_status, moderation_reason, created_at | PK(id), INDEX(episode_id, id) | 상태: PENDING, APPROVED, BLOCKED, NEEDS_REVIEW |
-| `notification` | id, member_id, episode_id, type, created_at | PK(id), UNIQUE(member_id, episode_id, type) | 중복 발송 방지 근거 |
+| `episode_comment` | id, episode_id, member_id, content, moderation_status, moderation_reason, created_at | PK(id), INDEX(episode_id, id), INDEX(moderation_status, id) | 상태: PENDING, APPROVED, BLOCKED, NEEDS_REVIEW. `comment`는 MySQL 키워드라 이름을 피했다 |
+| `notification` | id, member_id, episode_id, type, created_at, read_at | PK(id), UNIQUE(member_id, episode_id, type) | 중복 발송 방지 근거 |
 | `outbox_event` | id, event_type, aggregate_id, payload, created_at, published_at | PK(id), INDEX(published_at, id) | 트랜잭션 아웃박스 |
+
+실제 DDL은 `app/src/main/resources/db/migration/V1__init_schema.sql`에 있다. 참조 컬럼에는 외래 키 제약을 걸지 않는다([ADR 0003](adr/0003-외래-키-제약을-두지-않는다.md)). 시각 컬럼은 전부 UTC로 저장한다.
 
 ### 4.2 PostgreSQL (pgvector)
 
@@ -426,29 +428,63 @@ NAT Gateway가 크레딧 적용 대상임을 사용자가 콘솔에서 확인했
 - 서버에 자체 실행기를 두는 자동 배포는 하지 않는다. 7일차에 서버를 반납하면 실행기도 사라지고, 홈서버는 사용자 PC에서만 접속되기 때문이다. 같은 스크립트를 홈서버 이전에도 쓴다.
 - 저장소가 비공개라 GHCR 이미지도 비공개다. 서버가 이미지를 받으려면 읽기 전용 토큰이 필요하다. 토큰은 서버의 환경 파일에만 둔다.
 
-### 8.4 예산 (추정, 단가 미확인)
+### 8.4 예산
 
-공식 요금 페이지는 숫자를 읽지 못했다. 아래 단가는 리셀러 페이지의 **이전 세대(g2) 요금**이며 검증되지 않았다. 콘솔 요금 계산기에서 실제 단가를 확인한 뒤 이 표를 다시 계산한다.
+단가는 사용자가 NCP 공식 상품 페이지에서 확인했다(2026-11-23, 모두 부가세 별도).
 
-| 항목 | 계산 | 추정 금액 |
+| 항목 | 단가 | 비고 |
 |---|---|---|
-| 개발 기간 서버 5대 | 123원 × 5대 × 96시간 | 약 59,000원 |
-| 측정 기간 상시 서버 5대 | (245원 × 3대 + 123원 × 2대) × 60시간 | 약 59,000원 |
-| 측정 기간 증설 서버 3대 | (123원 × 2대 + 245원) × 30시간 | 약 15,000원 |
-| 공인 IP, NAT Gateway, 추가 디스크 | 단가 미확인, 예비 | 15,000원 |
-| CLOVA Studio | 단가 미확인, 상한으로 관리 | 30,000원 |
-| **합계** | | **약 178,000원** |
-| 여유 | 200,000원 - 합계 | 약 22,000원 |
+| `s2-g3` (2 vCPU / 8 GB) | 시간 115원 | 디스크 요금 별도 |
+| `s4-g3` (4 vCPU / 16 GB) | 시간 237원 | 디스크 요금 별도 |
+| 공인 IP | 시간 5.6원 | |
+| NAT Gateway | 시간 56원 | 데이터 처리량 GB당 60원은 한시적 무료 (종료일 표기 없음) |
+| 인터넷 아웃바운드 트래픽 | 월 20 GB까지 무료, 초과분 GB당 100원 | 부하 테스트는 VPC 내부 주소로 보내 이 요금이 생기지 않게 한다 |
+| Block Storage | 미확인 | 3세대 서버는 부팅 디스크도 따로 과금된다 |
 
-- 가정 단가: 2 vCPU / 8 GB 시간당 123원, 4 vCPU / 16 GB 시간당 245원.
-- 측정 기간 60시간은 11/27 0시부터 11/29 정오 반납까지다. 증설 서버는 이틀 동안 하루 15시간씩 켠다고 가정했다.
-- 여유가 크지 않다. 부가세가 크레딧에서 어떻게 차감되는지도 확인하지 못했다. 표시 요금에 10%가 더 붙으면 여유가 거의 사라진다.
-- 실제 단가가 가정보다 높으면 아래 순서로 줄인다.
-  1. 증설 서버를 켜 두는 시간
-  2. `mid-1`의 측정 기간 사양 (2 vCPU / 8 GB 유지)
-  3. CLOVA Studio 상한
-  4. 개발 기간의 `db-2` (4일차 밤에 생성)
-- 서버를 정지해도 기본 디스크 요금은 청구된다. 쓰지 않는 서버는 정지가 아니라 반납한다.
+**현재 계획(개발 기간부터 5대 상시)의 추정**
+
+| 항목 | 계산 | 금액 |
+|---|---|---|
+| 개발 기간 서버 5대 | 115원 × 5대 × 96시간 | 55,200원 |
+| 측정 기간 상시 서버 5대 | (237원 × 3대 + 115원 × 2대) × 60시간 | 56,460원 |
+| 측정 기간 증설 서버 3대 | (115원 × 2대 + 237원) × 30시간 | 14,010원 |
+| NAT Gateway | 56원 × 156시간 | 8,736원 |
+| 공인 IP 1개 | 5.6원 × 156시간 | 874원 |
+| Block Storage | 단가 미확인, 추정 | 10,000원 |
+| CLOVA Studio | 단가 미확인, 상한으로 관리 | 30,000원 |
+| **합계 (부가세 별도)** | | **175,280원** |
+| 부가세 10%를 크레딧에서 차감한다면 | | 192,808원 |
+
+- 부가세가 크레딧에서 차감되면 여유가 약 7,000원뿐이다. 이 계획은 너무 빠듯하다.
+- Block Storage 추정은 이전 세대 요금(디스크 50 GB 포함)과 3세대 요금의 차이에서 역산한 GB당 시간 0.16원을 썼다. 근거가 약한 숫자다.
+
+**축소안 (권장, 사용자 확인 전)**
+
+개발은 세션과 로컬 Docker에서 하므로 개발 기간에 서버를 켜 둘 이유가 약하다. 서버를 두 번에 나눠 쓴다.
+
+1. **예행**: 1~2일차 중 하루, 전체 구성을 작은 사양으로 올려 네트워크, 배포, 복제를 확인하고 그날 반납한다. 약 6시간.
+2. **본 가동**: 4일차(11/26) 저녁에 측정 사양으로 새로 만들고 11/29 정오에 반납한다. 약 66시간.
+
+| 항목 | 계산 | 금액 |
+|---|---|---|
+| 예행 | (115원 × 5대 + NAT Gateway + 공인 IP + 디스크) × 6시간 | 약 4,200원 |
+| 본 가동 상시 서버 5대 | (237원 × 3대 + 115원 × 2대) × 66시간 | 62,106원 |
+| 본 가동 증설 서버 3대 | (115원 × 2대 + 237원) × 30시간 | 14,010원 |
+| NAT Gateway, 공인 IP | (56원 + 5.6원) × 66시간 | 약 4,100원 |
+| Block Storage | 추정 | 약 4,400원 |
+| CLOVA Studio | 상한 | 30,000원 |
+| **합계 (부가세 별도)** | | **약 118,800원** |
+| 부가세 10%를 크레딧에서 차감한다면 | | 약 130,600원 |
+
+- 여유가 약 69,000원 생긴다. 측정 시간 연장, 부하 발생기나 DB 사양 상향에 쓸 수 있다.
+- 서버를 측정 사양으로 새로 만들기 때문에 "사양 변경이 서버를 다시 만드는가"를 확인할 필요가 없어진다.
+- 예행에서 `terraform destroy`를 한 번 해 보게 되어 7일차 반납의 연습이 된다.
+- 치르는 것: 본 가동 첫날에 서버 설정과 전체 데이터 적재를 한꺼번에 해야 한다. 예행에서 절차를 스크립트로 만들어 두어 줄인다.
+
+**공통**
+
+- 공인 IP와 NAT Gateway가 크레딧 적용 대상인지 다시 확인해야 한다. 적용되지 않으면 본 가동 기준 약 4,100원(부가세 별도)이 실제로 청구된다.
+- 서버를 정지해도 디스크 요금은 청구된다. 쓰지 않는 서버는 정지가 아니라 반납한다.
 - 콘솔에서 예산 알림을 15만 원과 18만 원에 걸어 둔다.
 
 ### 8.5 작업 환경의 제약 (2026-11-23 점검)
@@ -548,7 +584,7 @@ webtoon-backend-lab/
 ```
 
 - 설계 단계의 변경은 `main`에 직접 푸시한다. 구현 단계부터는 작업 단위마다 브랜치와 PR을 만들고, PR 본문에 영향 범위와 테스트 방법을 적는다.
-- 언어·프레임워크 버전(제안): Java 21, Spring Boot 4.1.x, Gradle 래퍼. 2026-11-23 기준 최신은 4.2.0이지만 막 나온 버전이라 주변 라이브러리 호환이 확인된 4.1 계열을 쓴다.
+- 언어·프레임워크 버전: Java 21, Spring Boot 4.1.3, Gradle 래퍼 9.9.2. 2026-11-23 기준 최신은 4.2.0이지만 막 나온 버전이라 주변 라이브러리 호환이 확인된 4.1 계열을 쓴다.
 - 영속성(제안): Spring Data JPA를 기본으로 하고, 대량 처리와 락 비교용 쿼리는 JdbcTemplate으로 직접 쓴다.
 - 스키마 변경 이력(제안): Flyway.
 
@@ -558,6 +594,7 @@ webtoon-backend-lab/
 
 - [0001 주 DB는 MySQL, 벡터 검색만 PostgreSQL로 분리](adr/0001-mysql-postgresql-분리.md)
 - [0002 사설 서브넷과 NAT Gateway](adr/0002-사설-서브넷과-nat-gateway.md)
+- [0003 테이블에 외래 키 제약을 두지 않는다](adr/0003-외래-키-제약을-두지-않는다.md)
 
 아래는 후보다. 번호는 확정되는 순서대로 붙인다.
 
@@ -600,7 +637,7 @@ Redis, MySQL InnoDB 락과 격리 수준, MySQL 복제, Spring Batch, Kafka, pgv
 
 | 위험 | 영향 | 대응 |
 |---|---|---|
-| 서버·CLOVA Studio 단가가 추정과 다르다 | 크레딧 초과 청구. 여유가 약 22,000원뿐이다 | 서버 생성 전에 요금 계산기로 확인, 예산 알림 설정, 8.4의 순서대로 축소 |
+| 서버·CLOVA Studio 단가가 추정과 다르다 | 크레딧 초과 청구. 현재 계획은 부가세 포함 시 여유가 약 7,000원이다 | 8.4의 축소안으로 바꾼다. 예산 알림 설정 |
 | 크레딧 미적용 상품을 실수로 만든다 | 실제 청구 | Terraform에 Server 계열 리소스만 둔다. 새 상품은 적용 여부 확인 후 추가 |
 | 평일 작업 시간 부족 | 확장 항목 미완 | 핵심 3개를 먼저 끝내는 일정. 확장은 정해 둔 순서대로 줄인다 |
 | 사양 변경이 서버를 다시 만든다 | 적재한 데이터 유실 | 1일차에 빈 서버로 확인. 다시 만들어지면 전체 데이터 적재를 사양 상향 뒤에 한다 |
@@ -612,13 +649,14 @@ Redis, MySQL InnoDB 락과 격리 수준, MySQL 복제, Spring Batch, Kafka, pgv
 
 ## 16. 사용자가 정하거나 확인할 것
 
-1. 콘솔 요금 계산기의 서버 단가 (Standard-g3 2 vCPU / 8 GB, 4 vCPU / 16 GB), 공인 IP, NAT Gateway, 추가 디스크 단가
-2. CLOVA Studio 모델별 단가와 임베딩 단가, 서비스 앱 전환 가능 여부
-3. 기간별 사양 구성(8.1)에 동의하는지
-4. 부하 테스트 도구를 k6로 할지
-5. `PENDING` 댓글을 먼저 보여 줄지 숨길지
-6. Spring Boot 4.1.x, JPA + JdbcTemplate, Flyway 조합에 동의하는지
-7. 사용자 PC에 Terraform이 설치되어 있는지, NCP 액세스 키와 CLOVA Studio API 키를 발급했는지
+1. 서버 운영을 8.4의 축소안(예행 후 반납, 4일차 저녁부터 본 가동)으로 바꿀지
+2. 공인 IP와 NAT Gateway가 크레딧 적용 대상인지, 부가세가 크레딧에서 차감되는지, Block Storage 단가
+3. CLOVA Studio 모델별 단가와 임베딩 단가, 서비스 앱 전환 가능 여부
+4. 기간별 사양 구성(8.1)에 동의하는지
+5. 부하 테스트 도구를 k6로 할지
+6. `PENDING` 댓글을 먼저 보여 줄지 숨길지
+7. Spring Boot 4.1.x, JPA + JdbcTemplate, Flyway 조합에 동의하는지
+8. 사용자 PC에 Terraform이 설치되어 있는지, NCP 액세스 키와 CLOVA Studio API 키를 발급했는지
 
 ## 참고 자료
 
@@ -629,4 +667,6 @@ Redis, MySQL InnoDB 락과 격리 수준, MySQL 복제, Spring Batch, Kafka, pgv
 - 임베딩 v2: https://api.ncloud-docs.com/docs/clovastudio-embeddingv2
 - 크레딧 이용 안내: https://ncloud.com/main/creditInfo
 - Terraform 프로바이더: https://registry.terraform.io/providers/NaverCloudPlatform/ncloud/latest/docs
-- 가정 단가의 출처 (리셀러, g2 세대, 미검증): https://www.ncloud24.com/index.php/navercloud/ssd_server
+- 서버 요금: https://www.ncloud.com/product/compute/ssdServer#pricing
+- 공인 IP와 트래픽 요금: https://www.ncloud.com/product/compute/server#pricing
+- NAT Gateway 요금: https://www.ncloud.com/product/networking/natGateway#pricing
