@@ -76,6 +76,17 @@ app:
     show-pending: ${COMMENT_SHOW_PENDING:true}
   fake-llm:
     enabled: ${FAKE_LLM_ENABLED:false}
+  search:
+    # 분위기 검색. PostgreSQL(pgvector)이 있을 때만 켠다
+    enabled: ${SEARCH_ENABLED:false}
+    # hash: API 없이 만드는 결정적 벡터(개발·테스트) | clova: CLOVA Studio 임베딩 v2
+    embedding-provider: ${SEARCH_EMBEDDING_PROVIDER:hash}
+    api-key: ${CLOVASTUDIO_API_KEY:}
+    datasource:
+      jdbc-url: ${SEARCH_DB_URL:jdbc:postgresql://localhost:5432/search}
+      username: ${SEARCH_DB_USERNAME:search}
+      password: ${SEARCH_DB_PASSWORD:}
+      maximum-pool-size: ${SEARCH_DB_POOL_SIZE:10}
   worker:
     # false면 HTTP 요청만 받는다. 스케줄 작업과 메시지 소비는 worker 인스턴스만 한다.
     enabled: ${APP_WORKER_ENABLED:true}

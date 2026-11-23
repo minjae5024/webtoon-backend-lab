@@ -12,6 +12,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -55,6 +56,21 @@ public class TestcontainersConfiguration {
 	@ServiceConnection
 	KafkaContainer kafkaContainer() {
 		return new KafkaContainer(DockerImageName.parse("apache/kafka:4.0.0"));
+	}
+
+	@Bean
+	PostgreSQLContainer searchContainer() {
+		return new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+			.withDatabaseName("search");
+	}
+
+	@Bean
+	DynamicPropertyRegistrar searchDatabaseProperties(PostgreSQLContainer searchContainer) {
+		return registry -> {
+			registry.add("app.search.datasource.jdbc-url", searchContainer::getJdbcUrl);
+			registry.add("app.search.datasource.username", searchContainer::getUsername);
+			registry.add("app.search.datasource.password", searchContainer::getPassword);
+		};
 	}
 
 	@Bean

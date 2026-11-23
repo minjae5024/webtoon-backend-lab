@@ -15,6 +15,7 @@ import com.study.serial.engagement.ViewCounter;
 import com.study.serial.engagement.ViewSettings;
 import com.study.serial.notification.FakePushSender;
 import com.study.serial.purchase.PurchaseSettings;
+import com.study.serial.search.SearchStore;
 import com.study.serial.purchase.WalletLock;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
  */
 @SpringBootTest(properties = { "app.worker.enabled=false", "app.scheduling.enabled=false",
 		"app.notification.retry-initial-interval=50ms", "app.moderation.read-timeout=500ms",
-		"app.moderation.circuit-wait=300ms", "app.moderation.calls-per-minute=1000" })
+		"app.moderation.circuit-wait=300ms", "app.moderation.calls-per-minute=1000", "app.search.enabled=true" })
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
 @Import(TestcontainersConfiguration.class)
@@ -84,6 +85,9 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected ModerationSettings moderationSettings;
 
+	@Autowired
+	protected SearchStore searchStore;
+
 	protected Fixtures fixtures;
 
 	@BeforeEach
@@ -115,6 +119,7 @@ public abstract class IntegrationTest {
 		this.viewSettings.setMode(ViewCountMode.REDIS);
 		this.fakePush.reset();
 		this.circuitBreaker.reset();
+		this.searchStore.clear();
 		this.moderationSettings.setShowPending(true);
 		this.fixtures = new Fixtures(this.jdbc);
 	}
