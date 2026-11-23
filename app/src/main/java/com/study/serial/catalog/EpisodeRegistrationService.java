@@ -3,8 +3,8 @@ package com.study.serial.catalog;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.web.ApiException;
 import com.study.serial.common.web.ErrorCode;
 
@@ -35,8 +35,8 @@ public class EpisodeRegistrationService {
 
 	@Transactional
 	public long register(Command command) {
-		LocalDateTime publishAt = LocalDateTime.ofInstant(command.publishAt(), ZoneOffset.UTC);
-		if (!publishAt.isAfter(LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC)))) {
+		LocalDateTime publishAt = DbTime.fromInstant(command.publishAt());
+		if (!publishAt.isAfter(DbTime.now(this.clock))) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "공개 시각은 현재보다 뒤여야 한다");
 		}
 		if (publishAt.getMinute() != 0 || publishAt.getSecond() != 0 || publishAt.getNano() != 0) {

@@ -2,8 +2,8 @@ package com.study.serial.engagement;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.web.ApiException;
 import com.study.serial.common.web.ErrorCode;
 
@@ -61,7 +61,7 @@ public class LikeService {
 	}
 
 	private void requireVisible(long episodeId) {
-		LocalDateTime now = LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		LocalDateTime now = DbTime.now(this.clock);
 		boolean visible = this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM episode WHERE id = ? AND publish_at <= ?)")
 			.params(episodeId, now)
 			.query(Boolean.class)

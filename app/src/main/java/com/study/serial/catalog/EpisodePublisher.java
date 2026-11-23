@@ -2,11 +2,11 @@ package com.study.serial.catalog;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
 import com.study.serial.common.outbox.OutboxWriter;
+import com.study.serial.common.time.DbTime;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -54,7 +54,7 @@ public class EpisodePublisher {
 	}
 
 	public int publishDue() {
-		LocalDateTime now = LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		LocalDateTime now = DbTime.now(this.clock);
 		List<Due> due = this.jdbc.sql("""
 				SELECT id, series_id, publish_at FROM episode
 				WHERE status = 'SCHEDULED' AND publish_at <= ?
@@ -63,7 +63,7 @@ public class EpisodePublisher {
 				""")
 			.params(now, BATCH_SIZE)
 			.query((rs, i) -> new Due(rs.getLong("id"), rs.getLong("series_id"),
-					rs.getTimestamp("publish_at").toLocalDateTime()))
+					DbTime.read(rs, "publish_at")))
 			.list();
 
 		int count = 0;
@@ -87,7 +87,7 @@ public class EpisodePublisher {
 			return false;
 		}
 		this.outbox.append(EVENT_TYPE, episode.id(), Map.of("episodeId", episode.id(), "seriesId", episode.seriesId(),
-				"publishAt", episode.publishAt().toInstant(ZoneOffset.UTC).toString()));
+				"publishAt", DbTime.toInstant(episode.publishAt()).toString()));
 		return true;
 	}
 

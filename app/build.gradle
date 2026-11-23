@@ -50,6 +50,8 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 서버와 CI는 UTC라 시간대에 기대는 코드가 드러나지 않는다. 테스트는 서비스 지역 시간대로 돌려 그런 코드를 잡는다.
+	systemProperty 'user.timezone', 'Asia/Seoul'
 	// CI에서 보고서 산출물을 못 올려도 실패 원인을 로그에서 볼 수 있게 한다
 	testLogging {
 		events 'failed'

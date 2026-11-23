@@ -2,7 +2,8 @@ package com.study.serial.purchase;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+
+import com.study.serial.common.time.DbTime;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -102,7 +103,7 @@ class IdempotencyStore {
 			.params(memberId, key)
 			.query((rs, i) -> new Row(rs.getString("request_hash"), rs.getString("status"),
 					(Integer) rs.getObject("response_code", Integer.class), rs.getString("response_body"),
-					rs.getTimestamp("created_at").toLocalDateTime()))
+					DbTime.read(rs, "created_at")))
 			.optional()
 			.orElse(null);
 	}
@@ -120,7 +121,7 @@ class IdempotencyStore {
 	}
 
 	private LocalDateTime now() {
-		return LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		return DbTime.now(this.clock);
 	}
 
 }

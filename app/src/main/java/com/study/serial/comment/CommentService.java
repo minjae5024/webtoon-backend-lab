@@ -3,10 +3,10 @@ package com.study.serial.comment;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.web.ApiException;
 import com.study.serial.common.web.ErrorCode;
 
@@ -44,7 +44,7 @@ public class CommentService {
 
 	@Transactional
 	public CommentView create(long memberId, long episodeId, String content) {
-		LocalDateTime now = LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		LocalDateTime now = DbTime.now(this.clock);
 		boolean visible = this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM episode WHERE id = ? AND publish_at <= ?)")
 			.params(episodeId, now)
 			.query(Boolean.class)
@@ -62,7 +62,7 @@ public class CommentService {
 				VALUES (?, ?, ?, ?, ?, ?)
 				""").params(episodeId, memberId, text, status, link ? "RULE_LINK" : null, now).update(key);
 		return new CommentView(key.getKey().longValue(), episodeId, memberId, text, status,
-				now.toInstant(ZoneOffset.UTC));
+				DbTime.toInstant(now));
 	}
 
 	/** 최신순. 차단과 검토 대기는 빼고, PENDING은 설정에 따라 보여 준다. */
@@ -80,7 +80,7 @@ public class CommentService {
 			.param("size", size)
 			.query((rs, i) -> new CommentView(rs.getLong("id"), rs.getLong("episode_id"), rs.getLong("member_id"),
 					rs.getString("content"), rs.getString("moderation_status"),
-					rs.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC)))
+					DbTime.readInstant(rs, "created_at")))
 			.list();
 	}
 

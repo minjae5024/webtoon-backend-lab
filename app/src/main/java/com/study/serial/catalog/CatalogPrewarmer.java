@@ -3,7 +3,6 @@ package com.study.serial.catalog;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +11,7 @@ import com.study.serial.catalog.CatalogReader.EpisodeLookup;
 import com.study.serial.common.cache.CacheAside;
 import com.study.serial.common.cache.CacheSettings;
 import com.study.serial.common.cache.CacheStrategy;
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.time.TimeConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,10 +60,10 @@ public class CatalogPrewarmer {
 			return 0;
 		}
 		LocalDateTime now = this.catalog.now();
-		Instant window = CatalogKeys.windowOf(now.toInstant(ZoneOffset.UTC)).plus(Duration.ofHours(1));
-		LocalDateTime at = LocalDateTime.ofInstant(window, ZoneOffset.UTC);
+		Instant window = CatalogKeys.windowOf(DbTime.toInstant(now)).plus(Duration.ofHours(1));
+		LocalDateTime at = DbTime.fromInstant(window);
 		// 공개 시각이 지나도 TTL만큼은 살아 있어야 한다
-		Duration ttl = Duration.between(now.toInstant(ZoneOffset.UTC), window).plus(this.settings.getTtl());
+		Duration ttl = Duration.between(DbTime.toInstant(now), window).plus(this.settings.getTtl());
 
 		// 원본에서 읽는다. 방금 등록한 회차도 빠지지 않아야 한다.
 		List<Publishing> publishing = this.jdbc.sql("SELECT id, series_id FROM episode WHERE publish_at = ?")

@@ -2,13 +2,13 @@ package com.study.serial.notification;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.study.serial.common.time.DbTime;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -83,7 +83,7 @@ public class OutboxRelay {
 			catch (Exception e) {
 				throw new IllegalStateException("Kafka 전송 실패. 다음 실행에서 다시 보낸다", e);
 			}
-			LocalDateTime now = LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+			LocalDateTime now = DbTime.now(this.clock);
 			this.jdbc.sql("UPDATE outbox_event SET published_at = :now WHERE id IN (:ids)")
 				.param("now", now)
 				.param("ids", events.stream().map(Event::id).toList())

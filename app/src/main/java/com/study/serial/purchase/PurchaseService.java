@@ -3,10 +3,10 @@ package com.study.serial.purchase;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.web.ApiException;
 import com.study.serial.common.web.ErrorCode;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -129,7 +129,7 @@ public class PurchaseService {
 
 	/** 공개된 유료 회차의 가격. 원본에서 읽는다. */
 	private int paidPrice(long episodeId) {
-		LocalDateTime now = LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		LocalDateTime now = DbTime.now(this.clock);
 		Integer price = this.jdbc.sql("SELECT price FROM episode WHERE id = ? AND publish_at <= ?")
 			.params(episodeId, now)
 			.query(Integer.class)

@@ -13,6 +13,7 @@ import com.study.serial.catalog.CatalogDtos.Page;
 import com.study.serial.catalog.CatalogDtos.SeriesDetail;
 import com.study.serial.catalog.CatalogDtos.SeriesSummary;
 import com.study.serial.catalog.CatalogDtos.TodayEpisode;
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.time.TimeConfig;
 import com.study.serial.common.web.ApiException;
 import com.study.serial.common.web.ErrorCode;
@@ -68,7 +69,7 @@ public class CatalogService {
 	}
 
 	public LocalDateTime now() {
-		return LocalDateTime.now(this.clock.withZone(ZoneOffset.UTC));
+		return DbTime.now(this.clock);
 	}
 
 }

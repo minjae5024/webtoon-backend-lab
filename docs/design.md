@@ -571,6 +571,8 @@ Claude Code 클라우드 세션에서 확인한 것이다.
 
 락 방식 비교는 가짜 DB가 아니라 실제 MySQL 컨테이너에서 한다. H2는 InnoDB의 락 동작을 재현하지 못한다.
 
+테스트 JVM은 서비스 지역 시간대(`Asia/Seoul`)로 돌린다(`app/build.gradle`). 서버와 CI는 UTC라 JVM 기본 시간대에 기대는 코드가 있어도 드러나지 않는다. 실제로 `ResultSet#getTimestamp` → `toLocalDateTime`으로 DATETIME을 읽던 다섯 곳이 KST에서 9시간 어긋났다. DB 시각 변환은 `common.time.DbTime` 한곳에서만 한다.
+
 ## 13. 저장소 구조와 작업 방식
 
 ```

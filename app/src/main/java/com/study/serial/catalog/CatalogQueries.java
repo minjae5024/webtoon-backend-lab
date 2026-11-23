@@ -1,11 +1,6 @@
 package com.study.serial.catalog;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +9,7 @@ import com.study.serial.catalog.CatalogDtos.EpisodeView;
 import com.study.serial.catalog.CatalogDtos.SeriesDetail;
 import com.study.serial.catalog.CatalogDtos.SeriesSummary;
 import com.study.serial.catalog.CatalogDtos.TodayEpisode;
+import com.study.serial.common.time.DbTime;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -49,7 +45,7 @@ class CatalogQueries {
 			.param("offset", offset)
 			.query((rs, i) -> new SeriesSummary(rs.getLong("id"), rs.getString("title"), rs.getString("author_name"),
 					rs.getString("genre"), rs.getString("publish_day"), rs.getString("status"),
-					instant(rs, "last_published_at")))
+					DbTime.readInstant(rs, "last_published_at")))
 			.list();
 	}
 
@@ -76,7 +72,7 @@ class CatalogQueries {
 				""")
 			.params(seriesId, now, limit, offset)
 			.query((rs, i) -> new EpisodeSummary(rs.getLong("id"), rs.getInt("episode_no"), rs.getString("title"),
-					rs.getInt("price"), instant(rs, "publish_at"), rs.getLong("view_count"), rs.getLong("like_count")))
+					rs.getInt("price"), DbTime.readInstant(rs, "publish_at"), rs.getLong("view_count"), rs.getLong("like_count")))
 			.list();
 	}
 
@@ -91,7 +87,7 @@ class CatalogQueries {
 				""")
 			.params(from, now, limit)
 			.query((rs, i) -> new TodayEpisode(rs.getLong("id"), rs.getLong("series_id"), rs.getString("series_title"),
-					rs.getInt("episode_no"), rs.getString("title"), rs.getInt("price"), instant(rs, "publish_at")))
+					rs.getInt("episode_no"), rs.getString("title"), rs.getInt("price"), DbTime.readInstant(rs, "publish_at")))
 			.list();
 	}
 
@@ -102,13 +98,8 @@ class CatalogQueries {
 				""")
 			.params(episodeId, now)
 			.query((rs, i) -> new EpisodeView(rs.getLong("id"), rs.getLong("series_id"), rs.getInt("episode_no"),
-					rs.getString("title"), rs.getInt("price"), instant(rs, "publish_at"), rs.getString("content_url")))
+					rs.getString("title"), rs.getInt("price"), DbTime.readInstant(rs, "publish_at"), rs.getString("content_url")))
 			.optional();
-	}
-
-	static Instant instant(ResultSet rs, String column) throws SQLException {
-		Timestamp value = rs.getTimestamp(column);
-		return value == null ? null : value.toLocalDateTime().toInstant(ZoneOffset.UTC);
 	}
 
 }

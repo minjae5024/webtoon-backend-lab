@@ -1,10 +1,10 @@
 package com.study.serial.notification;
 
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.study.serial.common.time.DbTime;
 import com.study.serial.common.web.CurrentMember;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -51,7 +51,7 @@ class NotificationController {
 				""")
 			.params(memberId, beforeId, size)
 			.query((rs, i) -> new NotificationItem(rs.getLong("id"), rs.getLong("episode_id"), rs.getString("type"),
-					rs.getTimestamp("created_at").toLocalDateTime().toInstant(ZoneOffset.UTC)))
+					DbTime.readInstant(rs, "created_at")))
 			.list();
 	}
 
