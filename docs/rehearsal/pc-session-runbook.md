@@ -37,7 +37,7 @@
 - 저장소는 WSL의 `~/webtoon-backend-lab`다. 최신으로 받는 순서는 이렇다. WSL에서는 GitHub 인증이 없으므로 Windows 쪽 저장소를 거친다.
   1. Windows 쪽 저장소에서 `git pull`
   2. WSL 저장소에서 `git pull`
-  3. `git log --oneline -1`이 Tailscale PR(#22) 이후인지 확인한다.
+  3. `git log --oneline -1`이 2차 예행 수정 PR(#26) 이후인지 확인한다.
 - `file infra/deploy/deploy.sh`에 CRLF가 없어야 한다.
 - 이미 준비된 것(1차 예행):
   - `~/.local/bin/terraform`(1.17.2, Linux)
@@ -51,7 +51,9 @@
 
 `infra/deploy/README.md`와 같다. 단계마다 시작·끝 시각을 기록한다.
 
-1. 사용자에게 Tailscale 인증 키를 새로 만들어 `~/.ncp-credentials`의 `TF_VAR_tailscale_auth_key`에 넣어 달라고 한다(한 번만 쓰는 임시 키, `infra/terraform/README.md`). edge-1을 새로 만들 때마다 새 키가 필요하다.
+1. Tailscale을 준비한다(`infra/terraform/README.md`의 "Tailscale로 접속하기").
+   - 사용자에게 Tailscale 정책에 `tag:serial` 22번 grant가 있는지 확인받는다. 한 번 넣어 두면 된다. 없으면 가입한 edge-1에 닿지 않는다(2차 예행).
+   - 사용자에게 `tag:serial`을 붙인 인증 키를 새로 만들어 `~/.ncp-credentials`의 `TF_VAR_tailscale_auth_key`에 넣어 달라고 한다. 한 번만 쓰는 임시 키이고, edge-1을 새로 만들 때마다 새 키가 필요하다.
 2. `infra/terraform`에서 다음을 실행한다.
    - `terraform init`
    - `terraform plan -out=rehearsal.tfplan`. plan에 `ncloud_init_script.edge`가 있는지 본다. 없으면 키가 넘어가지 않은 것이다.
@@ -60,12 +62,12 @@
 3. `terraform output -raw ssh_config >> ~/.ssh/config`. 같은 이름의 블록이 이미 있으면 지우고 붙인다.
 4. edge-1이 Tailscale에 들어왔는지 본다. 첫 부팅 스크립트가 끝나야 하므로 몇 분 걸린다.
    - Windows: `"/mnt/c/Program Files/Tailscale/tailscale.exe" status`에 `serial-edge-1`이 보여야 한다.
-   - WSL에서 `ssh edge-1 true`가 되면 다음으로 간다.
-   - 이름이 풀리지 않으면 `tailscale.exe ip -4 serial-edge-1`의 IP로 `~/.ssh/config`의 `HostName`을 바꾼다.
+   - WSL에서는 MagicDNS 이름이 풀리지 않는다. `infra/deploy/use-tailscale-ip.sh`로 `HostName`을 Tailscale IP로 바꾼다.
+   - `ssh edge-1 true`가 되면 다음으로 간다. 안 되면 정책의 grant부터 의심한다. 2차 예행에서는 TSMP ping만 되고 TCP는 버려졌다.
    - 그 IP로도 닿지 않으면 사용자에게 알리고, WSL 안에 Tailscale을 설치할지 묻는다.
 5. 다섯 대(`edge-1 app-1 db-1 db-2 mid-1`) 모두 `/var/log/serial-bootstrap.log`의 마지막 줄이 `bootstrap done`인지 본다.
 6. 저장소 루트에서 `infra/deploy/gen-secrets.sh`를 실행한다. 이미 있는 값은 그대로 둔다. `GHCR_TOKEN`이 만료됐으면 사용자에게 새로 넣어 달라고 한다.
-7. 아래 순서로 배포한다. 앞 단계가 성공해야 다음으로 간다.
+7. 아래 순서로 배포한다. 앞 단계가 성공해야 다음으로 간다. `deploy.sh`는 healthcheck가 통과할 때까지 기다리고, `setup-replication.sh`는 MySQL이 응답할 때까지 기다린다(#25).
    1. `deploy.sh mid`
    2. `deploy.sh db-primary`
    3. `deploy.sh db-replica`
@@ -78,8 +80,8 @@
    - 외부: `curl -s "http://<edge 공인 IP>/series?size=2"`
    - 사용자에게 휴대폰 LTE 등 관리자 IP가 아닌 곳에서 확인을 부탁한다. `/series`는 200, `/episodes/1`은 403이어야 한다.
    - 복제: db-2의 `SHOW REPLICA STATUS`(IO·SQL Running, `Seconds_Behind_Source`). 원본과 복제본의 `SELECT COUNT(*) FROM member`.
-   - Prometheus: `ssh edge-1 curl -s http://10.10.0.11:9090/api/v1/targets?state=active`. 대상별 up/down을 보고, down이면 `lastError`도 본다. 예행에는 load-1, app-2, app-3이 없어야 정상이다.
-   - Loki: `ssh edge-1 "curl -sG http://10.10.0.11:3100/loki/api/v1/query --data-urlencode 'query=sum by (host) (count_over_time({role=~\".+\"}[10m]))'"`. 다섯 서버 모두 로그가 있어야 한다.
+   - 지표·로그: `infra/deploy/check-monitoring.sh`. Prometheus 수집 대상(모든 서버의 node 포함), Loki, Grafana 데이터 소스, 대시보드 질의를 한 번에 본다. 예행에는 load-1, app-2, app-3이 없어야 정상이다.
+   - 서버별 로그 줄 수: `ssh edge-1 "curl -sG http://10.10.0.11:3100/loki/api/v1/query --data-urlencode 'query=sum by (host) (count_over_time({role=~\".+\"}[10m]))'"`. 다섯 서버 모두 로그가 있어야 한다.
    - 서버마다 `df -h /`, `free -m`, `docker ps --format '{{.Names}} {{.Status}}'`를 본다. 재시작을 반복하는 컨테이너가 없어야 한다.
    - (선택) 사용자에게 `ssh -N -L 3000:127.0.0.1:3000 edge-1`로 Grafana 대시보드를 열어 보게 한다.
 9. 보고(아래 형식)를 클라우드 세션에 보낸다.

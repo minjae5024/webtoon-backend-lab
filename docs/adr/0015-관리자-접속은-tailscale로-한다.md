@@ -31,7 +31,8 @@
 - PC가 어느 네트워크에 있든 Tailscale만 되면 접속한다. Tailscale은 직접 연결이 막히면 443의 중계(DERP)를 쓴다.
 - 치르는 것
   - 인증 키가 NCP의 init 스크립트 리소스와 Terraform 상태 파일에 남는다. 한 번만 쓰는 키라 서버가 쓴 뒤에는 다시 쓸 수 없다. edge-1을 새로 만들 때마다 새 키가 필요하다.
-  - edge-1이 사용자의 Tailscale 네트워크의 기기가 된다. Tailscale의 기본 정책(모두 허용)에서는 edge-1이 홈서버 같은 다른 기기로 연결을 시작할 수 있다. 막으려면 정책에서 출발지를 사용자 기기(`autogroup:member`)로 좁히고, edge-1을 태그 기기로 넣는다(`infra/terraform/README.md`).
-  - 사용자는 기본 정책을 유지하기로 했다(2026-11-24). 네트워크에는 사용자가 쓰는 기기 몇 대만 있다. 위험은 이렇게 본다. edge-1이 뚫리면 그 기기들에 닿을 수 있다. 다만 edge-1이 밖에 여는 것은 nginx(80)와 키 인증 SSH뿐이고, 서버는 약 3일 뒤 반납한다.
-  - WSL에서는 MagicDNS 이름이 풀리지 않을 수 있다. 그때는 `ssh_config`의 `HostName`을 Tailscale IP로 바꾼다.
+  - edge-1이 사용자의 Tailscale 네트워크의 기기가 된다. 처음에는 사용자의 정책을 기본 정책(모두 허용)으로 보고 "edge-1이 다른 기기로 연결을 시작할 수 있다"는 위험을 적었다. 2차 예행에서 확인해 보니 실제 정책은 grants로 기기 사이를 좁혀 둔 정책이었다. 그래서 PC에서 edge-1로 가는 규칙도 없어 접속이 막혔다.
+  - 그래서 인증 키에 `tag:serial`을 붙여 edge-1을 태그 기기로 넣고, 정책에 "사용자 기기 → `tag:serial` 22번" grant를 한 번 넣는다(`infra/terraform/README.md`). `tag:serial`을 출발지로 하는 규칙은 두지 않으므로 edge-1에서 다른 기기로는 연결을 시작할 수 없다. 태그로 걸었으므로 edge-1을 새로 만들어도 규칙을 고치지 않는다.
+  - WSL에서는 MagicDNS 이름이 풀리지 않는다(2차 예행). `infra/deploy/use-tailscale-ip.sh`가 `HostName`을 Tailscale IP로 바꾼다.
+  - UDP가 막힌 네트워크에서는 중계(DERP)만 써서 왕복 지연이 늘어난다(2차 예행에서 65~82ms). SSH와 배포에는 문제가 없었다. 부하 테스트는 VPC 안의 load-1에서 하므로 이 지연이 측정에 들어가지 않는다.
 - 다시 볼 조건: Tailscale 연결이 측정에 끼어들 만큼 느리거나 불안정하면, SSH가 열린 네트워크에서 `edge-1-public`으로 작업한다.

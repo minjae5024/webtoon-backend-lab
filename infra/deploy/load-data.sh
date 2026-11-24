@@ -20,7 +20,9 @@ tar -C "$ROOT/tools" --exclude=__pycache__ --exclude=out --exclude="._*" --exclu
   | ssh db-1 "rm -rf /opt/serial/datagen && mkdir -p /opt/serial && tar -C /opt/serial -xf -"
 
 echo "[2/4] $scale 규모를 기준 날짜 $base로 만든다"
+started=$SECONDS
 ssh db-1 "cd /opt/serial/datagen && python3 -m datagen generate --scale $scale --base-date $base --out /opt/serial/data/$scale > /dev/null"
+echo "생성 완료: $((SECONDS - started))초"
 
 echo "[3/4] 원본에 적재하고 무결성을 점검한다"
 # 원본의 사설 IP로 접속한다. db-1 자신에서는 공개한 3306 포트로 들어간다.

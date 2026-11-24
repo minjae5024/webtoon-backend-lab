@@ -1,8 +1,12 @@
-"""로컬 예행에서 지표와 로그가 모이는지 확인한다. run.sh smoke가 부른다.
+"""지표와 로그가 모이는지 확인한다. 로컬 예행은 run.sh smoke가, 서버는 infra/deploy/check-monitoring.sh가 부른다.
 
     python3 check-monitoring.py <Grafana admin 비밀번호> <대시보드 JSON>
 
-- Prometheus: 수집 대상이 전부 up인지 (예행은 edge-1에만 수집기를 띄우므로 다른 서버의 node는 뺀다)
+환경 변수
+- GRAFANA_URL: Grafana 주소. 기본은 로컬 예행의 http://10.10.0.11:3000. 서버의 Grafana는 edge-1의 127.0.0.1에만 열려 있다
+- NODE_HOSTS: all이면 모든 서버의 node 수집 대상을 본다. 기본은 edge-1만 본다(로컬 예행은 edge-1에만 수집기를 띄운다)
+
+- Prometheus: 수집 대상이 전부 up인지
 - Loki: 앱 컨테이너 로그가 들어왔는지
 - Grafana: 데이터 소스 두 개가 연결되고 대시보드가 올라왔는지
 - 대시보드의 PromQL이 전부 문법 오류 없이 실행되는지
@@ -11,12 +15,15 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 import time
 import urllib.parse
 import urllib.request
 
 EDGE = "http://10.10.0.11"
+GRAFANA = os.environ.get("GRAFANA_URL", f"{EDGE}:3000").rstrip("/")
+ALL_NODES = os.environ.get("NODE_HOSTS", "edge-1") == "all"
 # 세션이나 PC의 프록시 설정을 타지 않고 Docker 네트워크로 바로 간다
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -48,7 +55,7 @@ def targets():
     for t in data:
         job, host = t["labels"]["job"], t["labels"].get("host", "?")
         name = f'{job}/{host}' + (f'/{t["labels"][k]}' if (k := next((k for k in ("mysql", "redis") if k in t["labels"]), None)) else "")
-        if job == "node" and host != "edge-1":
+        if job == "node" and host != "edge-1" and not ALL_NODES:
             continue
         rows.append(f"{t['health']:>4} {name}")
         if t["health"] != "up":
@@ -65,10 +72,10 @@ def loki():
 
 def grafana(password: str):
     auth = f"admin:{password}"
-    names = sorted(d["name"] for d in get(f"{EDGE}:3000/api/datasources", auth))
-    health = {uid: get(f"{EDGE}:3000/api/datasources/uid/{uid}/health", auth).get("status")
+    names = sorted(d["name"] for d in get(f"{GRAFANA}/api/datasources", auth))
+    health = {uid: get(f"{GRAFANA}/api/datasources/uid/{uid}/health", auth).get("status")
               for uid in ("prometheus", "loki")}
-    title = get(f"{EDGE}:3000/api/dashboards/uid/serial-overview", auth)["dashboard"]["title"]
+    title = get(f"{GRAFANA}/api/dashboards/uid/serial-overview", auth)["dashboard"]["title"]
     ok = names == ["Loki", "Prometheus"] and all(v == "OK" for v in health.values())
     return ok, f"데이터 소스 {names} {health}, 대시보드 '{title}'"
 

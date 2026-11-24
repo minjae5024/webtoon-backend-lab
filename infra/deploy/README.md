@@ -9,7 +9,9 @@
 | `setup-replication.sh` | db-2를 db-1의 복제본으로 붙인다 |
 | `load-data.sh [규모] [기준 날짜]` | db-1에서 더미 데이터를 만들어 적재하고, 캐시를 비우고, 검색 색인을 다시 만든다 |
 | `rehearsal/run.sh` | 위 스크립트를 로컬 Docker에서 그대로 돌려 본다 |
-| `rehearsal/check-monitoring.py` | 예행에서 지표·로그 수집과 Grafana 대시보드 질의를 확인한다 |
+| `rehearsal/check-monitoring.py` | 지표·로그 수집과 Grafana 대시보드 질의를 확인한다(로컬 예행과 서버 공용) |
+| `check-monitoring.sh` | 위 확인을 edge-1에 올려 서버에서 돌린다 |
+| `use-tailscale-ip.sh` | WSL에서 edge-1의 `HostName`을 Tailscale IP로 바꾼다(MagicDNS가 풀리지 않을 때) |
 
 | 역할 | 서버 | 띄우는 것 |
 |---|---|---|
@@ -95,6 +97,12 @@ ssh app-1 curl -s http://10.10.1.11:8080/actuator/health
 
 ```bash
 ssh db-2 "cd /opt/serial/db-replica && docker compose exec -T mysql sh -c 'MYSQL_PWD=\$MYSQL_ROOT_PASSWORD mysql -uroot -e \"SHOW REPLICA STATUS\G\"'" | grep -E "Running:|Behind"
+```
+
+지표·로그 수집과 대시보드 질의를 한 번에 확인한다.
+
+```bash
+infra/deploy/check-monitoring.sh
 ```
 
 Grafana는 edge-1의 127.0.0.1에만 열려 있다. SSH 터널로 들어간다. 계정은 `admin`, 비밀번호는 `servers.env`의 `GRAFANA_ADMIN_PASSWORD`다.
