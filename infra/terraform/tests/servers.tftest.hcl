@@ -27,7 +27,7 @@ run "rehearsal_creates_five_small_servers" {
   }
 
   assert {
-    condition     = output.estimated_hourly_cost_krw == 115 * 5 + 56 + 5.6
+    condition     = output.estimated_hourly_cost_krw == 115 * 5 + (30 + 20 + 50 + 50 + 50) * 0.16 + 56 + 5.6
     error_message = "예행의 시간당 요금 계산이 틀렸다"
   }
 }
@@ -54,7 +54,7 @@ run "main_upsizes_database_and_middleware" {
   }
 
   assert {
-    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 115 * 2 + 56 + 5.6
+    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 115 * 2 + (30 + 20 + 50 + 50 + 50) * 0.16 + 56 + 5.6
     error_message = "본 가동의 시간당 요금 계산이 틀렸다"
   }
 }
@@ -73,7 +73,7 @@ run "load_test_adds_app_and_load_generator" {
   }
 
   assert {
-    condition     = output.estimated_hourly_cost_krw == 237 * 4 + 115 * 4 + 56 + 5.6
+    condition     = output.estimated_hourly_cost_krw == 237 * 4 + 115 * 4 + (30 + 20 * 3 + 50 * 3 + 20) * 0.16 + 56 + 5.6
     error_message = "부하 테스트 구성의 시간당 요금 계산이 틀렸다"
   }
 }

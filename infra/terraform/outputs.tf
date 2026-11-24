@@ -28,6 +28,6 @@ output "ssh_config" {
 }
 
 output "estimated_hourly_cost_krw" {
-  description = "서버, NAT Gateway, 공인 IP의 시간당 요금 합계. 디스크와 부가세는 빠져 있다"
+  description = "서버, 부팅 디스크, NAT Gateway, 공인 IP의 시간당 요금 합계. 부가세는 빠져 있다"
   value       = local.estimated_hourly_cost
 }

@@ -2,6 +2,7 @@
 
 - 상태: 확정 (2026-11-23)
 - 관련: `app/Dockerfile`, `infra/compose/`, `infra/deploy/`, `.github/workflows/ci.yml`, `docs/design.md` 8.3
+- 갱신 (2026-11-24): 아래 맥락과 대안의 "크레딧 적용 여부를 모른다"는 이후 적용 대상으로 확인됐다. 결정은 바뀌지 않는다. 이유는 ADR 0014에 있다.
 
 ## 맥락
 

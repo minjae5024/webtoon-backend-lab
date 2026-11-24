@@ -51,13 +51,13 @@ terraform init
 terraform plan
 ```
 
-plan 결과의 `estimated_hourly_cost_krw`가 서버, NAT Gateway, 공인 IP의 시간당 요금 합계다. 디스크와 부가세는 빠져 있다.
+plan 결과의 `estimated_hourly_cost_krw`가 서버, 부팅 디스크, NAT Gateway, 공인 IP의 시간당 요금 합계다. 부가세는 빠져 있다. 부팅 디스크는 `servers.tf`의 `disk_gb`(SSD, GB당 시간 0.16원)로 계산한다.
 
-| 구성 | 시간당 요금 (부가세, 디스크 별도) |
-|---|---|
-| `rehearsal` | 636.6원 |
-| `main` | 1,002.6원 |
-| `main` + `load_test = true` | 1,469.6원 |
+| 구성 | 시간당 요금 (부가세 별도) | 부팅 디스크 |
+|---|---|---|
+| `rehearsal` | 668.6원 | 200 GB |
+| `main` | 1,034.6원 | 200 GB |
+| `main` + `load_test = true` | 1,511.2원 | 260 GB |
 
 ```bash
 terraform apply
