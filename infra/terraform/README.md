@@ -26,6 +26,14 @@
 
 Terraform 1.6 이상과 SSH 키가 필요하다. NCP 액세스 키는 환경 변수로만 넣는다.
 
+Windows에서는 WSL(Ubuntu) 안에서 실행한다. 배포 스크립트가 bash이기 때문이다. 아래를 지킨다.
+- Terraform은 Linux용을 WSL에 따로 받는다.
+- 저장소는 WSL 홈에 clone한다. `/mnt/c` 아래에서는 `chmod`가 먹지 않아 SSH 키와 `servers.env`의 권한이 깨진다.
+- 비공개 저장소라 HTTPS clone이 인증을 기다린다. `gh auth login` 뒤에 `gh repo clone`을 쓰거나, Windows 쪽에 받아 둔 저장소에서 clone한다.
+- 받은 뒤 `file infra/deploy/deploy.sh`에 CRLF가 없는지 확인한다.
+
+교육기관처럼 바깥으로 나가는 TCP 22를 막는 네트워크에서는 SSH가 되지 않는다(2026-11-24 예행, `docs/rehearsal/`).
+
 ```bash
 export NCLOUD_ACCESS_KEY=...
 export NCLOUD_SECRET_KEY=...

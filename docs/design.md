@@ -496,7 +496,7 @@ NAT Gateway가 크레딧 적용 대상임을 사용자가 콘솔에서 확인했
 | 크레딧 만료 시각 | 11/30 날짜만 있다. 11/29 정오까지 전부 반납하는 계획을 유지한다 |
 | NAT Gateway 데이터 처리 무료 종료일 | 끝나더라도 이미지 내려받기 정도라(서버당 약 2 GB × 13대 생성) 약 1,600원이다 |
 
-예산 알림은 콘솔 Menu > All Services > Management & Governance > Cost Explorer > Budgets에서 만든다. 예산 200,000원에 50%(10만 원), 75%(15만 원), 90%(18만 원)를 건다. 알림은 전날 비용으로 판단하므로 하루 늦게 온다. 수신자는 Notification Recipient에 먼저 등록해야 한다.
+예산 알림은 콘솔 Menu > All Services > Management & Governance > Cost Explorer > Budgets에 있다. 사용자가 예산 200,000원의 80%(16만 원)에 걸었다(2026-11-24). 알림은 전날 비용으로 판단하므로 하루 늦게 온다. 수신자는 Notification Recipient에 먼저 등록해야 한다.
 
 개발 기간부터 서버 5대를 켜 두는 처음 계획은 부가세 포함 약 193,000원으로 여유가 7,000원뿐이어서 버렸다.
 

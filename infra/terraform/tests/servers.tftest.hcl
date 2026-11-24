@@ -26,6 +26,12 @@ run "rehearsal_creates_five_small_servers" {
     error_message = "예행 서버는 전부 s2-g3여야 한다"
   }
 
+  # 가짜 프로바이더는 API의 내용 검사를 하지 않는다. 2026-11-24 예행에서 한글 주석 때문에 생성이 실패했다.
+  assert {
+    condition     = can(regex("^[[:ascii:]]*$", ncloud_init_script.bootstrap.content))
+    error_message = "NCP Init Script는 영어(ASCII)만 받는다(returnCode 908). templates/의 스크립트에 한글을 쓰지 않는다"
+  }
+
   assert {
     condition     = output.estimated_hourly_cost_krw == 115 * 5 + (30 + 20 + 50 + 50 + 50) * 0.16 + 56 + 5.6
     error_message = "예행의 시간당 요금 계산이 틀렸다"

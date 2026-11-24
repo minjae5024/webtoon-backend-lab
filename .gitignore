@@ -9,6 +9,8 @@ infra/deploy/servers.env
 .terraform/
 *.tfstate
 *.tfstate.*
+# plan 파일에도 변수와 상태 값이 들어간다
+*.tfplan
 crash.log
 
 # 더미 데이터 생성 결과
