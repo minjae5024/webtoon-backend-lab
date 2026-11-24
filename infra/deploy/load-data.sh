@@ -11,9 +11,12 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 set -a; . "${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}"; set +a
 scale=${1:-full}
 base=${2:-$(date -u +%F)}
+# macOS의 tar(bsdtar)는 확장 속성을 ._파일명으로 함께 묶는다. 서버에 가면 MySQL 초기화 폴더의 ._*.sh가
+# 실행되고 nginx 템플릿 폴더의 ._*가 설정으로 렌더링되어 둘 다 뜨지 못한다. GNU tar는 이 변수를 무시한다.
+export COPYFILE_DISABLE=1
 
 echo "[1/4] 생성기를 db-1로 옮긴다"
-tar -C "$ROOT/tools" --exclude=__pycache__ --exclude=out -cf - datagen \
+tar -C "$ROOT/tools" --exclude=__pycache__ --exclude=out --exclude="._*" --exclude=.DS_Store -cf - datagen \
   | ssh db-1 "rm -rf /opt/serial/datagen && mkdir -p /opt/serial && tar -C /opt/serial -xf -"
 
 echo "[2/4] $scale 규모를 기준 날짜 $base로 만든다"

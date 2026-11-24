@@ -12,11 +12,14 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ENV_FILE=${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}
 [[ -f "$ENV_FILE" ]] || { echo "servers.env가 없다. gen-secrets.sh를 먼저 실행한다" >&2; exit 1; }
 set -a; . "$ENV_FILE"; set +a
+# macOS의 tar(bsdtar)는 확장 속성을 ._파일명으로 함께 묶는다. 서버에 가면 MySQL 초기화 폴더의 ._*.sh가
+# 실행되고 nginx 템플릿 폴더의 ._*가 설정으로 렌더링되어 둘 다 뜨지 못한다. GNU tar는 이 변수를 무시한다.
+export COPYFILE_DISABLE=1
 
 # 로컬 디렉터리를 서버의 /opt/serial/<role>로 옮기고, 그 역할에 필요한 변수만 .env로 쓴다
 push() {
   local host=$1 role=$2; shift 2
-  tar -C "$ROOT/infra/compose/$role" -cf - . | ssh "$host" "mkdir -p /opt/serial/$role && tar -C /opt/serial/$role -xf -"
+  tar -C "$ROOT/infra/compose/$role" --exclude="._*" --exclude=.DS_Store -cf - . | ssh "$host" "mkdir -p /opt/serial/$role && tar -C /opt/serial/$role -xf -"
   printf '%s\n' "$@" | ssh "$host" "umask 077 && cat > /opt/serial/$role/.env"
 }
 
