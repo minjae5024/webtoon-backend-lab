@@ -49,6 +49,10 @@ edge-1만 관리자의 Tailscale 네트워크에 넣는다. 사설 서버는 edg
    ```
 
    `autogroup:member`는 사용자 계정의 기기 전부다. 특정 PC만 열려면 그 기기의 이름으로 바꾼다. 태그로 걸었으므로 edge-1을 새로 만들어도 규칙을 고칠 필요가 없다.
+
+   정책 파일의 `tests`로 "사용자 계정 → `tag:serial:22` 허용", "`tag:serial` → 다른 기기 거부"를 검사해 두면 저장할 때 확인된다. `tests`의 출발지에는 `autogroup:member`를 쓸 수 없어 사용자 계정을 쓴다.
+
+   2026-11-24에 이 정책을 넣었다(출발지 `autogroup:member`, `tests` 포함). 다시 할 필요는 없다.
 2. 관리 콘솔의 Settings > Keys에서 인증 키(Generate auth key)를 만든다. edge-1을 새로 만들 때마다 새 키가 필요하다.
    - Reusable: 끔. 한 번만 쓴다
    - Ephemeral: 켬. 서버를 반납하면 네트워크에서 저절로 빠진다

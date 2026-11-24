@@ -52,7 +52,7 @@
 `infra/deploy/README.md`와 같다. 단계마다 시작·끝 시각을 기록한다.
 
 1. Tailscale을 준비한다(`infra/terraform/README.md`의 "Tailscale로 접속하기").
-   - 사용자에게 Tailscale 정책에 `tag:serial` 22번 grant가 있는지 확인받는다. 한 번 넣어 두면 된다. 없으면 가입한 edge-1에 닿지 않는다(2차 예행).
+   - Tailscale 정책의 `tag:serial` 22번 grant는 2026-11-24에 넣었다(ADR 0015). 다시 넣지 않는다. 접속이 안 되면 정책이 바뀌지 않았는지만 사용자에게 확인한다.
    - 사용자에게 `tag:serial`을 붙인 인증 키를 새로 만들어 `~/.ncp-credentials`의 `TF_VAR_tailscale_auth_key`에 넣어 달라고 한다. 한 번만 쓰는 임시 키이고, edge-1을 새로 만들 때마다 새 키가 필요하다.
 2. `infra/terraform`에서 다음을 실행한다.
    - `terraform init`
