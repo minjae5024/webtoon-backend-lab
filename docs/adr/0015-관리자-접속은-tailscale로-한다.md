@@ -32,5 +32,6 @@
 - 치르는 것
   - 인증 키가 NCP의 init 스크립트 리소스와 Terraform 상태 파일에 남는다. 한 번만 쓰는 키라 서버가 쓴 뒤에는 다시 쓸 수 없다. edge-1을 새로 만들 때마다 새 키가 필요하다.
   - edge-1이 사용자의 Tailscale 네트워크의 기기가 된다. Tailscale의 기본 정책(모두 허용)에서는 edge-1이 홈서버 같은 다른 기기로 연결을 시작할 수 있다. 막으려면 정책에서 출발지를 사용자 기기(`autogroup:member`)로 좁히고, edge-1을 태그 기기로 넣는다(`infra/terraform/README.md`).
+  - 사용자는 기본 정책을 유지하기로 했다(2026-11-24). 네트워크에는 사용자가 쓰는 기기 몇 대만 있다. 위험은 이렇게 본다. edge-1이 뚫리면 그 기기들에 닿을 수 있다. 다만 edge-1이 밖에 여는 것은 nginx(80)와 키 인증 SSH뿐이고, 서버는 약 3일 뒤 반납한다.
   - WSL에서는 MagicDNS 이름이 풀리지 않을 수 있다. 그때는 `ssh_config`의 `HostName`을 Tailscale IP로 바꾼다.
 - 다시 볼 조건: Tailscale 연결이 측정에 끼어들 만큼 느리거나 불안정하면, SSH가 열린 네트워크에서 `edge-1-public`으로 작업한다.
