@@ -25,10 +25,12 @@ push() {
 
 # 버전을 고정한 이미지는 서버에 없을 때만 받는다. 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로
 # 배포마다 전부 다시 확인하면 익명 요청 한도에 걸린다. 앱 이미지만 latest라 매번 받는다.
+# --wait: healthcheck가 있는 서비스(MySQL, 앱)는 통과할 때까지 기다린다. 다음 단계가 준비되지 않은 서버에
+# 붙지 않게 하기 위해서다(2026-11-24 예행에서 db-2를 띄운 직후 복제 연결이 실패했다).
 up() {
   local host=$1 role=$2 pull=""
   [[ $role == app ]] && pull="docker compose pull -q app && "
-  ssh "$host" "cd /opt/serial/$role && ${pull}docker compose up -d --pull missing --remove-orphans" < /dev/null
+  ssh "$host" "cd /opt/serial/$role && ${pull}docker compose up -d --wait --pull missing --remove-orphans" < /dev/null
 }
 
 # 지금 떠 있는 서버를 "이름 IP"로 한 줄씩. 고정 IP는 infra/terraform/servers.tf와 같다.
