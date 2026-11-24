@@ -24,5 +24,16 @@ for i in 1 2 3 4 5; do
 done
 DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2
 systemctl enable --now docker
+%{ if tailscale_auth_key != "" ~}
+
+# Join the admin's Tailscale network so SSH works from networks that block outbound port 22.
+# The auth key is single-use and ephemeral: once used, the copy left in this script cannot join again.
+codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$codename.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$codename.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y tailscale
+tailscale up --auth-key='${tailscale_auth_key}' --hostname='${tailscale_hostname}'
+%{ endif ~}
 
 echo "bootstrap done"

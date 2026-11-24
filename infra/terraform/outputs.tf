@@ -9,7 +9,18 @@ output "private_ips" {
 output "ssh_config" {
   description = "~/.ssh/config에 붙여 넣으면 ssh db-1 처럼 바로 접속할 수 있다"
   value = join("\n", concat(
-    [
+    # Tailscale을 쓰면 edge-1은 Tailscale 이름으로, 공인 IP는 edge-1-public으로 들어간다.
+    # MagicDNS 이름이 풀리지 않으면(WSL 등) HostName을 `tailscale ip -4 <이름>`의 IP로 바꾼다.
+    local.tailscale_enabled ? [
+      "Host edge-1",
+      "  HostName ${var.tailscale_hostname}",
+      "  User root",
+      "",
+      "Host edge-1-public",
+      "  HostName ${ncloud_public_ip.edge.public_ip}",
+      "  User root",
+      "",
+      ] : [
       "Host edge-1",
       "  HostName ${ncloud_public_ip.edge.public_ip}",
       "  User root",

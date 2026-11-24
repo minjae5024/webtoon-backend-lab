@@ -52,10 +52,31 @@ resource "ncloud_login_key" "main" {
   key_name = "${var.name_prefix}-key"
 }
 
+locals {
+  ssh_public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
+  # 키가 있는지만 본다. 키 값은 드러나지 않는다.
+  tailscale_enabled = nonsensitive(var.tailscale_auth_key != null)
+}
+
 resource "ncloud_init_script" "bootstrap" {
   name = "${var.name_prefix}-bootstrap"
   content = templatefile("${path.module}/templates/bootstrap.sh.tftpl", {
-    ssh_public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
+    ssh_public_key     = local.ssh_public_key
+    tailscale_auth_key = ""
+    tailscale_hostname = ""
+  })
+}
+
+# edge-1만 Tailscale 네트워크에 넣는다. 바깥으로 나가는 22를 막는 네트워크에서도 관리자 PC가 접속할 수 있다.
+# 사설 서버는 지금처럼 edge-1을 거쳐(ProxyJump) 들어간다.
+resource "ncloud_init_script" "edge" {
+  count = local.tailscale_enabled ? 1 : 0
+
+  name = "${var.name_prefix}-bootstrap-edge"
+  content = templatefile("${path.module}/templates/bootstrap.sh.tftpl", {
+    ssh_public_key     = local.ssh_public_key
+    tailscale_auth_key = var.tailscale_auth_key
+    tailscale_hostname = var.tailscale_hostname
   })
 }
 
@@ -77,7 +98,7 @@ resource "ncloud_server" "server" {
   server_spec_code        = each.value.spec[var.stage]
   base_block_storage_size = each.value.disk_gb
   login_key_name          = ncloud_login_key.main.key_name
-  init_script_no          = ncloud_init_script.bootstrap.id
+  init_script_no          = each.key == "edge-1" && local.tailscale_enabled ? ncloud_init_script.edge[0].id : ncloud_init_script.bootstrap.id
 
   network_interface {
     network_interface_no = ncloud_network_interface.server[each.key].id

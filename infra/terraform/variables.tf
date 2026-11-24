@@ -57,3 +57,22 @@ variable "server_image_number" {
   type        = string
   default     = null
 }
+
+variable "tailscale_auth_key" {
+  description = "edge-1을 관리자의 Tailscale 네트워크에 넣을 인증 키. 한 번만 쓰는 임시(ephemeral) 키를 쓴다. 비워 두면 공인 IP로만 SSH 한다. TF_VAR_tailscale_auth_key 환경 변수로만 넣는다"
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.tailscale_auth_key == null || can(regex("^tskey-auth-[A-Za-z0-9-]+$", var.tailscale_auth_key))
+    error_message = "Tailscale 인증 키는 tskey-auth-로 시작한다."
+  }
+}
+
+variable "tailscale_hostname" {
+  description = "Tailscale 네트워크에서 쓸 edge-1의 이름. ssh_config에서 edge-1의 HostName이 된다(MagicDNS)"
+  type        = string
+  default     = "serial-edge-1"
+}
+

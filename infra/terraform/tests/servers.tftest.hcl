@@ -150,6 +150,74 @@ run "ssh_to_private_servers_goes_through_edge" {
   }
 }
 
+run "without_tailscale_edge_uses_public_ip" {
+  command = apply
+
+  variables {
+    stage = "rehearsal"
+  }
+
+  assert {
+    condition     = length(ncloud_init_script.edge) == 0
+    error_message = "Tailscale 키가 없으면 edge 전용 init 스크립트를 만들지 않는다"
+  }
+
+  assert {
+    condition     = strcontains(output.ssh_config, "HostName ${ncloud_public_ip.edge.public_ip}") && !strcontains(output.ssh_config, "edge-1-public")
+    error_message = "Tailscale 키가 없으면 edge-1에는 공인 IP로 들어간다"
+  }
+}
+
+run "tailscale_joins_only_edge" {
+  command = apply
+
+  variables {
+    stage              = "rehearsal"
+    tailscale_auth_key = "tskey-auth-kTEST-0000000000"
+  }
+
+  assert {
+    condition     = ncloud_server.server["edge-1"].init_script_no == ncloud_init_script.edge[0].id
+    error_message = "edge-1만 Tailscale이 들어간 init 스크립트를 쓴다"
+  }
+
+  assert {
+    condition = alltrue([
+      for name, s in ncloud_server.server : s.init_script_no == ncloud_init_script.bootstrap.id if name != "edge-1"
+    ])
+    error_message = "사설 서버는 Tailscale 없는 공통 init 스크립트를 쓴다"
+  }
+
+  assert {
+    condition = (
+      strcontains(nonsensitive(ncloud_init_script.edge[0].content), "tailscale up --auth-key='tskey-auth-kTEST-0000000000' --hostname='serial-edge-1'")
+      && !strcontains(nonsensitive(ncloud_init_script.bootstrap.content), "tskey-")
+    )
+    error_message = "인증 키는 edge 전용 init 스크립트에만 들어가야 한다"
+  }
+
+  assert {
+    condition     = can(regex("^[[:ascii:]]*$", nonsensitive(ncloud_init_script.edge[0].content)))
+    error_message = "edge 전용 init 스크립트도 ASCII여야 한다(returnCode 908)"
+  }
+
+  assert {
+    condition     = strcontains(output.ssh_config, "HostName serial-edge-1") && strcontains(output.ssh_config, "Host edge-1-public")
+    error_message = "Tailscale을 쓰면 edge-1은 Tailscale 이름으로, 공인 IP는 edge-1-public으로 들어간다"
+  }
+}
+
+run "rejects_malformed_tailscale_key" {
+  command = plan
+
+  variables {
+    stage              = "rehearsal"
+    tailscale_auth_key = "not-a-key"
+  }
+
+  expect_failures = [var.tailscale_auth_key]
+}
+
 run "rejects_ssh_open_to_everyone" {
   command = plan
 

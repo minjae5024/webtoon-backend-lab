@@ -32,7 +32,40 @@ Windows에서는 WSL(Ubuntu) 안에서 실행한다. 배포 스크립트가 bash
 - 비공개 저장소라 HTTPS clone이 인증을 기다린다. `gh auth login` 뒤에 `gh repo clone`을 쓰거나, Windows 쪽에 받아 둔 저장소에서 clone한다.
 - 받은 뒤 `file infra/deploy/deploy.sh`에 CRLF가 없는지 확인한다.
 
-교육기관처럼 바깥으로 나가는 TCP 22를 막는 네트워크에서는 SSH가 되지 않는다(2026-11-24 예행, `docs/rehearsal/`).
+교육기관처럼 바깥으로 나가는 TCP 22를 막는 네트워크에서는 공인 IP로 SSH가 되지 않는다(2026-11-24 예행, `docs/rehearsal/`). 그때는 아래 Tailscale을 쓴다.
+
+### Tailscale로 접속하기 (22가 막힌 네트워크)
+
+edge-1만 관리자의 Tailscale 네트워크에 넣는다. 사설 서버는 edge-1을 거쳐 들어간다. 근거는 [ADR 0015](../../docs/adr/0015-관리자-접속은-tailscale로-한다.md)에 있다.
+
+1. Tailscale 관리 콘솔의 Settings > Keys에서 인증 키(Generate auth key)를 만든다.
+   - Reusable: 끔. 한 번만 쓴다
+   - Ephemeral: 켬. 서버를 반납하면 네트워크에서 저절로 빠진다
+   - Pre-approved: 기기 승인을 쓰는 네트워크면 켠다
+   - Tags: 아래 정책을 쓰면 `tag:serial`
+   - 만료: 1일
+2. NCP 키와 같은 파일(예: WSL의 `~/.ncp-credentials`, 권한 600)에 넣는다. edge-1을 새로 만들 때마다 새 키가 필요하다.
+
+   ```bash
+   export TF_VAR_tailscale_auth_key=tskey-auth-...
+   ```
+
+3. `terraform apply` 뒤의 `ssh_config`는 edge-1을 Tailscale 이름(`serial-edge-1`)으로, 공인 IP를 `edge-1-public`으로 적는다. WSL에서 이름이 풀리지 않으면 Windows에서 IP를 확인해 `HostName`을 바꾼다.
+
+   ```bash
+   "/mnt/c/Program Files/Tailscale/tailscale.exe" ip -4 serial-edge-1
+   ```
+
+   WSL에서 그 IP로도 닿지 않으면 WSL 안에도 Tailscale을 설치해 같은 네트워크에 넣는다.
+
+4. (권장) edge-1이 홈서버 같은 다른 기기로 연결을 시작하지 못하게 Tailscale 정책을 좁힌다. 기본 정책은 모든 기기끼리 허용한다. 출발지를 사용자 기기로 바꾸면 사용자 기기에서 edge-1로는 들어가고, 태그 기기인 edge-1에서 다른 기기로는 나가지 못한다. 기존 정책을 바꾸기 전에 다른 사람과 공유한 기기가 있는지 확인한다.
+
+   ```json
+   {
+     "tagOwners": { "tag:serial": ["autogroup:admin"] },
+     "acls": [{ "action": "accept", "src": ["autogroup:member"], "dst": ["*:*"] }]
+   }
+   ```
 
 ```bash
 export NCLOUD_ACCESS_KEY=...
