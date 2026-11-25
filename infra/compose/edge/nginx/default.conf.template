@@ -2,9 +2,20 @@
 # 나머지(회차 본문, 구매, 좋아요, 댓글 작성, /admin)는 VPC 안(부하 발생기)과 관리자 PC에서만 받는다.
 
 upstream app {
+    ${NGINX_LB_METHOD}
     ${APP_UPSTREAMS}
     keepalive 64;
 }
+
+# 구매 요청을 받는 서버. 따로 정하지 않으면 app과 같다(실험 S1에서 구매 전용 서버를 나눈다)
+upstream purchase {
+    ${NGINX_LB_METHOD}
+    ${PURCHASE_UPSTREAMS}
+    keepalive 32;
+}
+
+# 실험용 설정(입구 캐시, 요청 제한). 평소에는 비어 있다. deploy.sh가 servers.env의 NGINX_*로 채운다
+${NGINX_HTTP_EXTRA}
 
 map $http_x_request_id $request_id_out {
     default $http_x_request_id;
@@ -30,11 +41,11 @@ server {
     proxy_read_timeout 10s;
 
     # 공개 경로: GET만, 누구나
-    location = /series                         { limit_except GET { deny all; } proxy_pass http://app; }
-    location ~ ^/series/[0-9]+(/episodes)?$    { limit_except GET { deny all; } proxy_pass http://app; }
-    location = /updates/today                  { limit_except GET { deny all; } proxy_pass http://app; }
-    location = /rankings/realtime              { limit_except GET { deny all; } proxy_pass http://app; }
-    location = /search/mood                    { limit_except GET { deny all; } proxy_pass http://app; }
+    location = /series                         { limit_except GET { deny all; } ${NGINX_PUBLIC_EXTRA} ${NGINX_ALL_EXTRA} proxy_pass http://app; }
+    location ~ ^/series/[0-9]+(/episodes)?$    { limit_except GET { deny all; } ${NGINX_PUBLIC_EXTRA} ${NGINX_ALL_EXTRA} proxy_pass http://app; }
+    location = /updates/today                  { limit_except GET { deny all; } ${NGINX_PUBLIC_EXTRA} ${NGINX_ALL_EXTRA} proxy_pass http://app; }
+    location = /rankings/realtime              { limit_except GET { deny all; } ${NGINX_PUBLIC_EXTRA} ${NGINX_ALL_EXTRA} proxy_pass http://app; }
+    location = /search/mood                    { limit_except GET { deny all; } ${NGINX_PUBLIC_EXTRA} ${NGINX_ALL_EXTRA} proxy_pass http://app; }
 
     # 댓글 목록은 공개, 작성은 내부 전용
     location ~ ^/episodes/[0-9]+/comments$ {
@@ -43,7 +54,17 @@ server {
             ${ADMIN_ALLOW}
             deny all;
         }
+        ${NGINX_ALL_EXTRA}
         proxy_pass http://app;
+    }
+
+    # 구매: 내부 전용. 받는 서버를 따로 둘 수 있다
+    location ~ ^/episodes/[0-9]+/purchase$ {
+        allow 10.10.0.0/16;
+        ${ADMIN_ALLOW}
+        deny all;
+        ${NGINX_ALL_EXTRA}
+        proxy_pass http://purchase;
     }
 
     # 지표는 Prometheus가 앱 서버에서 직접 가져간다
@@ -54,6 +75,7 @@ server {
         allow 10.10.0.0/16;
         ${ADMIN_ALLOW}
         deny all;
+        ${NGINX_ALL_EXTRA}
         proxy_pass http://app;
     }
 }

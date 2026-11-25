@@ -133,6 +133,7 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
   APP_ENV_DB_POOL_SIZE=100
   APP_ENV_SPRING_THREADS_VIRTUAL_ENABLED=true
   ```
+- 입구 실험 설정: `servers.env`의 `NGINX_LB`(분배 방식), `NGINX_MICROCACHE`(공개 GET 1초 캐시), `NGINX_RATE_LIMIT`(입구 전체 초당 한도), `PURCHASE_SERVERS`(구매 전용 서버)를 넣고 `deploy.sh edge`. 지우고 다시 배포하면 돌아온다.
 - 알림 소비: `NOTIFICATION_CONSUME=false`로 배포하면 app-1의 알림 소비자가 멈춘 채로 뜬다. 떠 있는 동안에는 `loadtest/chaos.sh consumers start|stop`으로 바꾼다.
 - 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
 - 특정 커밋으로 되돌리기: `APP_IMAGE`의 태그를 `latest` 대신 커밋 해시로 바꾸고 `deploy.sh app`.

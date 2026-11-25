@@ -11,6 +11,12 @@ services:
       APP_UPSTREAMS: ${APP_UPSTREAMS}
       # 내부 전용 경로에 들어올 수 있는 PC 주소. 예: "allow 203.0.113.10/32;"
       ADMIN_ALLOW: ${ADMIN_ALLOW}
+      # 실험용 설정(infra/deploy/README.md 4). 평소에는 PURCHASE_UPSTREAMS가 APP_UPSTREAMS와 같고 나머지는 비어 있다
+      PURCHASE_UPSTREAMS: ${PURCHASE_UPSTREAMS}
+      NGINX_LB_METHOD: ${NGINX_LB_METHOD:-}
+      NGINX_HTTP_EXTRA: ${NGINX_HTTP_EXTRA:-}
+      NGINX_PUBLIC_EXTRA: ${NGINX_PUBLIC_EXTRA:-}
+      NGINX_ALL_EXTRA: ${NGINX_ALL_EXTRA:-}
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
 

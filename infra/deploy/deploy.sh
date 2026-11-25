@@ -129,11 +129,34 @@ case "$role" in
     done
     ;;
   edge)
-    upstreams=""
-    for ip in $APP_SERVERS; do upstreams+="server $ip:8080 max_fails=3 fail_timeout=5s; "; done
+    # PURCHASE_SERVERS를 주면 구매는 그 서버로만, 나머지 요청은 그 밖의 서버로 보낸다(실험 S1)
+    upstreams="" purchase=""
+    for ip in $APP_SERVERS; do
+      line="server $ip:8080 max_fails=3 fail_timeout=5s; "
+      if [[ " ${PURCHASE_SERVERS:-} " == *" $ip "* ]]; then purchase+=$line; else upstreams+=$line; fi
+    done
+    [[ -n $purchase ]] || purchase=$upstreams
+    [[ -n $upstreams ]] || upstreams=$purchase
     allow=""
     for cidr in $ADMIN_CIDRS; do allow+="allow $cidr; "; done
-    push edge-1 edge "APP_UPSTREAMS=$upstreams" "ADMIN_ALLOW=$allow" "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD"
+    # 실험용 입구 설정(servers.env의 NGINX_*). nginx 변수($...)가 그대로 가도록 .env에 작은따옴표로 쓴다
+    lb="" http="" public="" all=""
+    [[ ${NGINX_LB:-} == least_conn ]] && lb="least_conn;"
+    if [[ -n ${NGINX_MICROCACHE:-} ]]; then
+      http+='proxy_cache_path /var/cache/nginx/micro keys_zone=micro:10m max_size=100m inactive=1m use_temp_path=off; '
+      public+="proxy_cache micro; proxy_cache_valid 200 $NGINX_MICROCACHE; proxy_cache_lock on; proxy_cache_use_stale updating; "
+      public+='proxy_ignore_headers Cache-Control Expires; add_header X-Cache-Status $upstream_cache_status; '
+    fi
+    # 요청 제한의 키는 입구 전체가 하나여야 한다. 부하 발생기가 한 대라 주소로 나누면 한 사람만 막는 꼴이 되고,
+    # $server_name은 이 서버에서 빈 값이라 세지 않는다. 늘 80인 $server_port를 쓴다
+    if [[ -n ${NGINX_RATE_LIMIT:-} ]]; then
+      http+="limit_req_zone \$server_port zone=global:1m rate=${NGINX_RATE_LIMIT}r/s; limit_req_status 429; "
+      all+="limit_req zone=global burst=${NGINX_RATE_BURST:-200} nodelay; "
+    fi
+    [[ -z "$lb$http$public$all${PURCHASE_SERVERS:-}" ]] || echo "  입구 실험 설정: LB=${NGINX_LB:-} 캐시=${NGINX_MICROCACHE:-} 제한=${NGINX_RATE_LIMIT:-} 구매 서버=${PURCHASE_SERVERS:-}"
+    push edge-1 edge "APP_UPSTREAMS=$upstreams" "ADMIN_ALLOW=$allow" "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD" \
+      "PURCHASE_UPSTREAMS=$purchase" "NGINX_LB_METHOD=$lb" "NGINX_HTTP_EXTRA='$http'" \
+      "NGINX_PUBLIC_EXTRA='$public'" "NGINX_ALL_EXTRA='$all'"
     for kind in app node; do
       targets "$kind" | ssh edge-1 "mkdir -p /opt/serial/edge/prometheus/targets && cat > /opt/serial/edge/prometheus/targets/$kind.yml"
     done
