@@ -23,6 +23,13 @@ push() {
   printf '%s\n' "$@" | ssh "$host" "umask 077 && cat > /opt/serial/$role/.env"
 }
 
+# servers.env의 APP_ENV_이름=값을 앱 컨테이너의 이름=값으로 한 줄씩 낸다. 실험에서 바꾸는 설정을 코드 수정 없이 넘긴다.
+# (docs/experiment-plan.md, infra/deploy/README.md 4)
+app_env() {
+  local name
+  for name in $(compgen -v APP_ENV_ || true); do printf '%s=%s\n' "${name#APP_ENV_}" "${!name}"; done
+}
+
 # 버전을 고정한 이미지는 서버에 없을 때만 받는다. 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로
 # 배포마다 전부 다시 확인하면 익명 요청 한도에 걸린다. 앱 이미지만 latest라 매번 받는다.
 # --wait: healthcheck가 있는 서비스(MySQL, 앱)는 통과할 때까지 기다린다. 다음 단계가 준비되지 않은 서버에
@@ -77,6 +84,8 @@ case "$role" in
     ;;
   app)
     # app-1만 worker 역할과 가짜 판별 서버를 맡는다
+    mapfile -t extra < <(app_env)
+    [[ ${#extra[@]} -eq 0 ]] || echo "  실험 설정: ${extra[*]}"
     index=1
     for _ in $APP_SERVERS; do
       host="app-$index"
@@ -92,7 +101,9 @@ case "$role" in
         "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD" \
         "CACHE_STRATEGY=$CACHE_STRATEGY" "PURCHASE_LOCK=$PURCHASE_LOCK" "VIEW_COUNT_MODE=$VIEW_COUNT_MODE" \
         "MODERATION_BASE_URL=$MODERATION_BASE_URL" "CLOVASTUDIO_API_KEY=$CLOVASTUDIO_API_KEY" \
-        "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER"
+        "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER" "${extra[@]}"
+      # .env는 Compose 파일 안의 ${...}를 채우고(DB_POOL_SIZE 등), extra.env는 컨테이너 환경 변수로 그대로 들어간다
+      printf '%s\n' "${extra[@]}" | ssh "$host" "umask 077 && cat > /opt/serial/app/extra.env"
       up "$host" app
       index=$((index + 1))
     done

@@ -125,6 +125,12 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
 
 - 앱 새 버전: main에 병합하면 CI가 이미지를 올린다. `deploy.sh app`을 다시 실행한다.
 - 측정 방식 전환: `servers.env`의 `CACHE_STRATEGY`, `PURCHASE_LOCK`, `VIEW_COUNT_MODE`를 고치고 `deploy.sh app`. 부하 테스트와 장애 주입은 `loadtest/README.md`에 있다.
+- 실험용 설정: `servers.env`에 `APP_ENV_이름=값`을 넣고 `deploy.sh app`. 앱 컨테이너에 `이름=값`으로 들어간다(커넥션 풀 크기, 스레드 수, 가상 스레드, Kafka 소비 설정 등. 예시는 `servers.env.example` 끝). 실험이 끝나면 지우고 다시 배포한다.
+
+  ```bash
+  APP_ENV_DB_POOL_SIZE=100
+  APP_ENV_SPRING_THREADS_VIRTUAL_ENABLED=true
+  ```
 - 알림 소비: `NOTIFICATION_CONSUME=false`로 배포하면 app-1의 알림 소비자가 멈춘 채로 뜬다. 떠 있는 동안에는 `loadtest/chaos.sh consumers start|stop`으로 바꾼다.
 - 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
 - 특정 커밋으로 되돌리기: `APP_IMAGE`의 태그를 `latest` 대신 커밋 해시로 바꾸고 `deploy.sh app`.

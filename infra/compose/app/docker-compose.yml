@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    # 실험용 설정(servers.env의 APP_ENV_*). deploy.sh가 쓴다. 아래 environment에 같은 이름이 있으면 그쪽이 이긴다
+    env_file: [extra.env]
     environment:
       TZ: UTC
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError}
