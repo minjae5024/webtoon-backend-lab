@@ -34,10 +34,20 @@ app_env() {
 # 배포마다 전부 다시 확인하면 익명 요청 한도에 걸린다. 앱 이미지만 latest라 매번 받는다.
 # --wait: healthcheck가 있는 서비스(MySQL, 앱)는 통과할 때까지 기다린다. 다음 단계가 준비되지 않은 서버에
 # 붙지 않게 하기 위해서다(2026-11-24 예행에서 db-2를 띄운 직후 복제 연결이 실패했다).
+# FORCE_RECREATE=true면 설정이 그대로여도 컨테이너를 새로 만든다. 같은 이미지로 배포를 재현할 때 쓴다(실험 E1).
 up() {
-  local host=$1 role=$2 pull=""
+  local host=$1 role=$2 pull="" force=""
   [[ $role == app ]] && pull="docker compose pull -q app && "
-  ssh "$host" "cd /opt/serial/$role && ${pull}docker compose up -d --wait --pull missing --remove-orphans" < /dev/null
+  [[ $role == app && ${FORCE_RECREATE:-false} == true ]] && force="--force-recreate"
+  ssh "$host" "cd /opt/serial/$role && ${pull}docker compose up -d --wait --pull missing --remove-orphans $force" < /dev/null
+}
+
+# 입구(nginx)에서 앱 서버 하나를 빼거나(down) 다시 넣는다(up). 렌더링된 설정만 고치고 다시 읽으므로 nginx는 멈추지 않는다.
+# 다음 deploy.sh edge 때는 템플릿에서 새로 만들어지므로 이 표시는 남지 않는다.
+edge_mark() {  # edge_mark <IP> down|up
+  local from="server $1:8080 max_fails" to="server $1:8080 down max_fails"
+  if [[ $2 == up ]]; then local swap=$from; from=$to; to=$swap; fi
+  ssh edge-1 "cd /opt/serial/edge && docker compose exec -T nginx sh -c \"sed -i 's/$from/$to/g' /etc/nginx/conf.d/default.conf && nginx -s reload\"" < /dev/null
 }
 
 # 지금 떠 있는 서버를 "이름 IP"로 한 줄씩. 고정 IP는 infra/terraform/servers.tf와 같다.
@@ -83,20 +93,23 @@ case "$role" in
     up db-2 db-replica
     ;;
   app)
-    # app-1만 worker 역할과 가짜 판별 서버를 맡는다
+    # worker(스케줄 작업, 알림 소비)는 기본으로 app-1만 맡는다. WORKER_SERVERS로 늘린다(실험 M3).
+    # 가짜 판별 서버는 app-1에만 띄운다(MODERATION_BASE_URL이 app-1을 가리킨다).
+    # DRAIN=true면 서버마다 입구에서 먼저 빼고, 새 컨테이너가 준비되면 다시 넣는다(실험 E1).
     mapfile -t extra < <(app_env)
     [[ ${#extra[@]} -eq 0 ]] || echo "  실험 설정: ${extra[*]}"
+    workers=${WORKER_SERVERS:-${APP_SERVERS%% *}}
     index=1
-    for _ in $APP_SERVERS; do
+    for ip in $APP_SERVERS; do
       host="app-$index"
-      worker=$([[ $index -eq 1 ]] && echo true || echo false)
+      worker=$([[ " $workers " == *" $ip "* ]] && echo true || echo false)
       consume=$([[ $worker == true && ${NOTIFICATION_CONSUME:-true} == true ]] && echo true || echo false)
       # 이미지가 비공개 GHCR에 있으면 읽기 토큰으로 로그인한다. 공개 이미지나 이미 로그인한 서버는 건너뛴다.
       if [[ -n "${GHCR_TOKEN:-}" ]]; then
         echo "$GHCR_TOKEN" | ssh "$host" "docker login ghcr.io -u '$GHCR_USER' --password-stdin > /dev/null"
       fi
       push "$host" app "APP_IMAGE=$APP_IMAGE" "APP_WORKER_ENABLED=$worker" "APP_NOTIFICATION_CONSUME=$consume" \
-        "FAKE_LLM_ENABLED=$worker" \
+        "FAKE_LLM_ENABLED=$([[ $index -eq 1 ]] && echo true || echo false)" \
         "DB_PASSWORD=$DB_PASSWORD" "REDIS_CACHE_PASSWORD=$REDIS_CACHE_PASSWORD" \
         "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD" \
         "CACHE_STRATEGY=$CACHE_STRATEGY" "PURCHASE_LOCK=$PURCHASE_LOCK" "VIEW_COUNT_MODE=$VIEW_COUNT_MODE" \
@@ -104,7 +117,14 @@ case "$role" in
         "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER" "${extra[@]}"
       # .env는 Compose 파일 안의 ${...}를 채우고(DB_POOL_SIZE 등), extra.env는 컨테이너 환경 변수로 그대로 들어간다
       printf '%s\n' "${extra[@]}" | ssh "$host" "umask 077 && cat > /opt/serial/app/extra.env"
+      if [[ ${DRAIN:-false} == true ]]; then
+        edge_mark "$ip" down
+        # 이미 받은 요청이 끝날 시간. 앱의 종료 대기(server.shutdown=graceful)와 별개로 입구에서 새 요청을 끊는다
+        sleep "${DRAIN_WAIT:-5}"
+      fi
       up "$host" app
+      [[ ${DRAIN:-false} == true ]] && edge_mark "$ip" up
+      echo "  $host ($([[ $worker == true ]] && echo worker || echo api))"
       index=$((index + 1))
     done
     ;;
