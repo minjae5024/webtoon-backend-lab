@@ -155,9 +155,160 @@ NOTE="B1, app 1대" loadtest/run.sh ramp STEPS=12
 
 4. E2 보고에는 시작과 끝의 값을 적는다. Grafana의 "JVM 힙 사용량", "DB 커넥션 풀", "디스크 사용률 (/)", "Kafka 소비 지연"에서 본다. 8시간 동안 계속 오르기만 한 값이 있는지 본다.
 
-## 2일차 이후
+## 2일차, 금 11/27: 핵심 마무리, 확장성, 정합성, 저장소 내부
 
-2차 도구(장애 주입 추가, SQL 모음, nginx 토글, 밤 자동 실행)가 병합되면 클라우드 세션이 이 문서에 2일차 절차를 더하고 메시지로 알린다. 그 전에는 [experiment-plan.md](../experiment-plan.md)의 시간표에서 지금 코드로 할 수 있는 실험(A2, D1, D2, D4)만 한다.
+낮(09:00 ~ 18:30)은 PC 세션이 혼자 진행한다. 실험마다 보고하고, 막히면 그 실험을 건너뛰고 다음으로 간다. 저녁(19:00 ~)은 사용자와 함께 한다.
+
+### 2-0. 아침 (09:00 ~ 09:10)
+
+1. E2 결과를 가져와 보고한다(1-6).
+2. 핵심 측정을 위해 알림 소비를 끈다.
+
+   ```bash
+   loadtest/chaos.sh consumers start
+   ```
+
+### 2-1. A2 조회수 (09:10 ~ 10:20)
+
+방식마다(`direct` → `redis` → `memory`) 아래를 한 묶음으로 한다. 부하는 초당 1,000건과, A0 한계 처리량의 80% 두 가지다.
+
+1. `VIEW_COUNT_MODE=<방식>`, `deploy.sh app`
+2. 조회수 합계를 잰다: `loadtest/run.sh views-total`
+3. `NOTE="A2, <방식>" loadtest/run.sh views-likes RATE=1000`
+4. 2분 기다린 뒤 다시 `views-total`. 늘어난 양을 결과의 `/episodes/{id} 200` 통과 수와 비교한다(반영률)
+5. `RATE=<한계의 80%>`로 2 ~ 4를 한 번 더
+
+보고에 Grafana의 "조회수 기록과 유실", "조회수 일괄 반영 (5분 합계)", "MySQL 초당 질의", "InnoDB 행 락 대기와 교착 상태"를 적는다. 끝나면 `VIEW_COUNT_MODE=redis`.
+
+### 2-2. C2, C3 조회수 유실 (10:20 ~ 11:20)
+
+`VIEW_COUNT_MODE=redis`, 부하는 초당 500건, 3분.
+
+- **C2 배치 도중 worker 종료**:
+  1. `views-total`
+  2. `loadtest/run.sh start views-likes RATE=500 DURATION=3m`
+  3. 1분 30초 뒤 `APP=1 loadtest/chaos.sh app-kill start`, 30초 뒤 `APP=1 loadtest/chaos.sh app-kill stop`
+  4. `collect` 후 2분 기다려 `views-total`
+  - 늘어난 양이 성공한 조회 수보다 적으면 잃은 것이고, 많으면 두 번 더한 것이다. 둘 다 보고한다.
+- **C3 집계 Redis 강제 종료**:
+  1. 같은 부하 중 1분 30초에 `loadtest/chaos.sh counter-kill start`, 10초 뒤 `stop`. 유실량을 잰다.
+  2. `loadtest/chaos.sh counter-aof start`로 AOF를 끄고 1을 다시 한다.
+  3. `loadtest/chaos.sh counter-aof stop`으로 되돌린다.
+  - 두 경우의 유실량 차이가 AOF(1초마다 디스크에 기록)가 지킨 양이다.
+
+### 2-3. B2, B3 풀과 스레드 (11:20 ~ 12:30)
+
+A0과 같은 `ramp`를 설정만 바꿔 돌린다. 시간이 모자라면 `START_RPS`를 한계의 절반쯤으로 올려 앞 단계를 건너뛴다.
+
+| 실험 | `servers.env` |
+|---|---|
+| B2 | `APP_ENV_DB_POOL_SIZE=10`, `APP_ENV_DB_REPLICA_POOL_SIZE=10` / 30(기본값, A0) / 100 |
+| B3 | `APP_ENV_SPRING_THREADS_VIRTUAL_ENABLED=true` |
+
+```bash
+NOTE="B2, 풀 10" loadtest/run.sh ramp STEPS=12
+```
+
+보고에 단계별 표와 서버 지표 표(특히 커넥션 풀 대기, MySQL 실행 중 스레드)를 붙인다. 끝나면 `APP_ENV_*` 줄을 지우고 `deploy.sh app`.
+
+### 2-4. 오후 (13:30 ~ 18:30)
+
+SQL 실험은 `loadtest/sql.sh`로 한다. 파일과 쓰는 법은 `loadtest/sql/` 각 파일의 첫 줄에 있다.
+
+**F1 인덱스 (40분)**
+1. `loadtest/sql.sh db-1 f1-explain.sql` (기준)
+2. `NOTE="F1 기준" loadtest/run.sh mixed RATE=<한계의 50%> DURATION=3m`
+3. `loadtest/sql.sh db-1 f1-index.sql mode=INVISIBLE` → 1, 2를 다시 → `f1-index.sql mode=VISIBLE`
+- 보고: 질의별 `actual time`과 읽은 행 수(`rows`), 끄기 전후 mixed의 경로별 p95(Grafana "응답 시간 p95 (경로별)").
+
+**H5 버퍼 풀 (30분)**
+1. `NOTE="H5 기준" loadtest/run.sh mixed RATE=<한계의 50%> DURATION=3m`, 앞뒤로 `loadtest/sql.sh db-2 --root h5-buffer-pool.sql`
+2. db-1, db-2 모두 `h5-buffer-pool.sql bytes=268435456` → 1을 다시
+3. 둘 다 `bytes=10737418240`으로 되돌린다
+- 보고: 적중률(1 - reads / read_requests의 차이), mixed 결과, 디스크 읽기(Grafana).
+
+**H4 부하 중 스키마 변경 (40분)**. 배경 부하: `loadtest/run.sh start purchase MODE=realistic RATE=100 DURATION=20m`
+1. `h4-ddl.sql kind=instant` → `kind=cleanup`, `kind=inplace` → `cleanup`, `kind=copy` → `cleanup`. 각 실행 시간과 그동안 구매 p95, 복제 지연(`loadtest/repl-lag.sh 120`을 함께)
+2. 메타데이터 락: `loadtest/sql.sh db-1 h4-mdl-holder.sql seconds=60 &` → 5초 뒤 `h4-ddl.sql kind=instant` → 10초 뒤 `sql.sh db-1 --root h4-locks.sql`로 기다리는 세션 수 확인 → 끝나면 `cleanup`
+3. 2를 `lwt=3`으로 다시. ALTER가 3초 만에 포기하고 구매가 살아나는지 본다
+- 보고: Grafana "구매 처리 시간", "MySQL 실행 중 스레드", k6의 구매 실패율 구간.
+
+**C1 + H2 복제 지연 (40분)**. 쓰기 부하로 `VIEW_COUNT_MODE=direct`를 배포하고 `loadtest/run.sh start views-likes RATE=<한계의 80%> DURATION=15m`
+1. `loadtest/run.sh write-read` 와 동시에 `loadtest/repl-lag.sh 120`
+2. 복제 적용 스레드를 바꿔 1을 다시: `loadtest/sql.sh db-2 --root h2-replica-workers.sql workers=1`, `workers=8`, 마지막에 `workers=4`(기본값)
+- 보고: 흐름별 `write_read_stale`, `write_read_visible_ms`, 복제 지연 분포. 끝나면 `VIEW_COUNT_MODE=redis`.
+
+**S1 구매 전용 서버 (40분)**
+1. 기준: `loadtest/run.sh start purchase MODE=contention RATE=4 DURATION=5m`와 함께 `loadtest/run.sh mixed RATE=<한계의 60%> DURATION=4m`
+2. `PURCHASE_SERVERS="10.10.1.13"`, `deploy.sh edge` → 1을 다시 → `PURCHASE_SERVERS` 지우고 `deploy.sh edge`
+- 보고: 두 경우의 mixed 경로별 p95(구매 아닌 경로), 구매 처리량.
+
+**H6 입구 캐시 (25분)**: `NGINX_MICROCACHE=1s`, `deploy.sh edge` → `mixed RATE=<한계>` 3분 → 끄고 같은 부하. 정시 공개에서의 비교는 밤 자동 측정이 한다.
+- 보고: 처리량, p95, 앱 서버 CPU, 응답 헤더 `X-Cache-Status`의 HIT 비율(아래 명령).
+
+  ```bash
+  ssh load-1 "for i in \$(seq 50); do curl -s -o /dev/null -D - http://10.10.0.11/updates/today | grep -i x-cache-status; done | sort | uniq -c"
+  ```
+
+**M4 느린 서버 (30분)**
+1. `APP=3 CPUS=0.3 loadtest/chaos.sh slow-app start`
+2. `mixed RATE=<한계의 60%> DURATION=3m`
+3. `NGINX_LB=least_conn`, `deploy.sh edge` → 2를 다시 → `NGINX_LB` 지우고 `deploy.sh edge`
+4. `loadtest/chaos.sh slow-app stop`
+- 보고: 두 분배 방식의 전체 p99, 서버별 처리량(Grafana "초당 요청 수").
+
+### 2-5. 저녁 (19:00 ~ 21:40, 사용자와 함께)
+
+배경 부하는 모두 `loadtest/run.sh start mixed RATE=<한계의 50%> DURATION=10m`. 2분 뒤 주입, 3분 뒤 되돌린다. 기록은 `docs/incidents/` 형식으로 보고한다.
+
+| 실험 | 주입 |
+|---|---|
+| D1 | `loadtest/chaos.sh cache-redis start` / `stop` |
+| D2 | `loadtest/chaos.sh counter-redis start` / `stop`. 앞뒤로 `views-total` |
+| D4 | `llm-delay start`(LATENCY_MS=5000) 3분 → `stop` → `llm-fail start` 3분 → `stop`. 댓글 작성 p95와 서킷 상태, PENDING 적체 |
+| B4 | 앱 3대의 한계의 2배로 `mixed` 3분. 그다음 `NGINX_RATE_LIMIT=<한계>`, `deploy.sh edge`로 같은 부하 → 끄고 `deploy.sh edge` |
+
+### 2-6. A1 정시 공개 ② `prewarm` (21:45 ~ 22:15)
+
+1-4와 같다. `CACHE_STRATEGY=prewarm`(기본값)으로 같은 `PEAK_RPS`.
+
+### 2-7. D3, G2 알림 (22:15 ~ 23:40)
+
+22:00 공개로 알림 이벤트가 Kafka에 쌓여 있다(소비를 꺼 두었으므로).
+
+1. **D3**: `loadtest/chaos.sh consumers stop`으로 소비를 켜고, 다 따라잡을 때까지의 시간을 잰다(Grafana "Kafka 소비 지연", "알림 적재와 푸시"). 다 따라잡으면 적재된 알림 수가 구독자 수와 같은지 본다. 중복으로 걸러진 횟수는 Grafana의 `notification_duplicate_skipped_total`이다.
+
+   ```bash
+   loadtest/sql.sh db-1 d3-notifications.sql at='2026-11-27 13:00:00'
+   ```
+
+   소비자 수를 늘린 비교: `APP_ENV_APP_NOTIFICATION_SENDER_CONCURRENCY=6`, `deploy.sh app` 후 밤 공개분에서 다시 본다.
+2. **G2**: `PUSH`를 느리게 한 채 소비를 다시 시작한다. 소비자가 그룹에서 쫓겨나 같은 메시지를 다시 받는지 본다.
+   1. `loadtest/chaos.sh consumers start` → `schedule-publish COUNT=100` 후 다음 정각까지 기다려 이벤트를 쌓는다
+   2. `LATENCY_MS=2000 loadtest/chaos.sh push-delay start` → `consumers stop`
+   3. 10분 동안 Grafana "Kafka 소비 지연"과 앱 로그의 재조정(`Revoking`, `rebalance`)을 본다
+   4. `APP_ENV_SPRING_KAFKA_CONSUMER_MAXPOLLRECORDS=50`, `deploy.sh app` 후 다시 본다
+   5. `push-delay stop`, `APP_ENV_*` 지우고 `deploy.sh app`
+
+### 2-8. 밤 자동 측정 (23:40 ~ 09:00)
+
+PC를 켜 둘 수 있을 때만 한다. 아니면 E2처럼 `run.sh start mixed`만 띄운다.
+
+```bash
+python3 loadtest/plans/night.py --start 14 --hours 9 --peak <A0 한계 처리량> > /tmp/night2.txt
+```
+
+```bash
+loadtest/queue.sh /tmp/night2.txt
+```
+
+- 첫 준비가 14:40Z(23:40 KST)이고 마지막 공개가 23:00Z(08:00 KST)다. 한 시간에 A2 하나, A3 하나, A1 하나를 돈다.
+- 진행은 `loadtest/results/*-queue.log`. 아침에 큐가 끝났는지 보고, 그 밤의 결과 파일 목록과 함께 보고한다.
+- 하루 끝 백업: `infra/deploy/backup.sh day2`
+
+## 3일차 이후
+
+3차 도구(복제본 장애 대응, 무중단 배포, 네트워크·시계 주입, worker 2대, Kafka 3대, RabbitMQ)가 병합되면 클라우드 세션이 3일차 절차를 더하고 메시지로 알린다.
 
 ## 매일 끝에
 
