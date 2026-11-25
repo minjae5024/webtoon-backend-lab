@@ -8,6 +8,8 @@ import java.util.stream.LongStream;
 import com.study.serial.catalog.EpisodePublisher;
 import com.study.serial.support.IntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.core.ConsumerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -42,6 +45,9 @@ class NotificationFlowTest extends IntegrationTest {
 
 	@Autowired
 	MeterRegistry registry;
+
+	@Autowired
+	ConsumerFactory<String, String> consumers;
 
 	@BeforeEach
 	void setUp() {
@@ -129,14 +135,19 @@ class NotificationFlowTest extends IntegrationTest {
 	@Test
 	@DisplayName("계속 실패한 범위는 DLQ로 가고, 원인을 고친 뒤 되돌리면 적재된다")
 	void deadLettersAndReplays() throws Exception {
+		// 소비자가 그룹에 들어오는 중에 보내면 재조정이 끼어, 넘겨받은 소비자가 재시도 횟수를 처음부터 다시 센다
+		awaitAssignment();
 		this.fakePush.setAlwaysFail(true);
 		double failed = counter("notification.push", "result", "failed");
+		long dlqBefore = dlqEndOffset();
 
 		publishAndRelay();
 
-		// 범위 3개 × (첫 시도 1 + 재시도 3)
-		await().atMost(Duration.ofSeconds(30))
-			.untilAsserted(() -> assertThat(counter("notification.push", "result", "failed") - failed).isEqualTo(12));
+		// 실패 횟수가 아니라 DLQ에 들어간 메시지 수로 기다린다. 실패 횟수만 보면 마지막 범위가 DLQ에 가기 전에
+		// 되돌리기로 넘어갈 수 있다(2026-11-25 CI에서 되돌린 수가 3이 아니라 2였다).
+		await().atMost(Duration.ofSeconds(30)).until(() -> dlqEndOffset() - dlqBefore == 3);
+		// 범위 3개 × (첫 시도 1 + 재시도 3). 그래도 재조정이 끼면 더 많을 수 있다.
+		assertThat(counter("notification.push", "result", "failed") - failed).isGreaterThanOrEqualTo(12);
 		assertThat(notifications()).isZero();
 
 		this.fakePush.setAlwaysFail(false);
@@ -150,6 +161,13 @@ class NotificationFlowTest extends IntegrationTest {
 			.until(() -> NotificationController.CONSUMERS.stream()
 				.map(this.listeners::getListenerContainer)
 				.allMatch(c -> c.getAssignedPartitions() != null && !c.getAssignedPartitions().isEmpty()));
+	}
+
+	private long dlqEndOffset() {
+		TopicPartition dlq = new TopicPartition(DlqReplayer.DLQ, 0);
+		try (Consumer<String, String> consumer = this.consumers.createConsumer("notification-dlq-probe", null)) {
+			return consumer.endOffsets(List.of(dlq)).getOrDefault(dlq, 0L);
+		}
 	}
 
 	private void publishAndRelay() {
