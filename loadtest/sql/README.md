@@ -16,6 +16,7 @@ loadtest/sql.sh <db-1 | db-2> [--root] <파일> [이름=값 ...]
 | `h4-locks.sql` | H4 | db-1, `--root` | 메타데이터 락을 기다리는 세션 |
 | `h5-buffer-pool.sql [bytes=N]` | H5 | db-1·db-2, `--root` | 버퍼 풀 크기를 실행 중에 바꾸고 적중률 재료를 본다 |
 | `h1-semisync.sql side=source\|replica mode=on\|off` | H1 | db-1·db-2, `--root` | 반동기 복제를 켜고 끈다. 복제본 먼저 켠다 |
+| `publish-now.sql count=N` | D3, G2, G5 | db-1 | 구독자가 많은 작품 N개에 지금 공개되는 회차를 넣어, 정각을 기다리지 않고 알림 발송을 일으킨다 |
 | `d3-notifications.sql at='...'` | D3 | db-1 | 한 번의 공개로 적재된 알림 수와 구독자 수 |
 
 - 값이 숫자면 숫자로, 아니면 문자열로 `SET @이름`에 들어간다.
