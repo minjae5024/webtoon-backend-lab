@@ -119,7 +119,8 @@ case "$role" in
         "CACHE_STRATEGY=$CACHE_STRATEGY" "PURCHASE_LOCK=$PURCHASE_LOCK" "VIEW_COUNT_MODE=$VIEW_COUNT_MODE" \
         "MODERATION_BASE_URL=$MODERATION_BASE_URL" "CLOVASTUDIO_API_KEY=$CLOVASTUDIO_API_KEY" \
         "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER" \
-        "NOTIFICATION_SEND_BROKER=${NOTIFICATION_SEND_BROKER:-kafka}" "RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD" "${extra[@]}"
+        "NOTIFICATION_SEND_BROKER=${NOTIFICATION_SEND_BROKER:-kafka}" "RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD" \
+        "DB_PRIMARY_HOST=${DB_PRIMARY_HOST:-10.10.1.21}" "DB_REPLICA_HOST=${DB_REPLICA_HOST:-10.10.1.22}" "${extra[@]}"
       # .env는 Compose 파일 안의 ${...}를 채우고(DB_POOL_SIZE 등), extra.env는 컨테이너 환경 변수로 그대로 들어간다
       printf '%s\n' "${extra[@]}" | ssh "$host" "umask 077 && cat > /opt/serial/app/extra.env"
       if [[ ${DRAIN:-false} == true ]]; then

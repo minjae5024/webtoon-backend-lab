@@ -14,8 +14,9 @@ services:
       # 알림 소비자를 띄울 때 시작할지. worker 인스턴스에서만 true가 될 수 있다(deploy.sh)
       APP_NOTIFICATION_CONSUME: ${APP_NOTIFICATION_CONSUME:-false}
       # DB_URL_EXTRA로 드라이버 설정을 덧붙인다(실험 M1). 예: APP_ENV_DB_URL_EXTRA="&connectTimeout=1000&socketTimeout=3000"
-      DB_URL: jdbc:mysql://10.10.1.21:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC${DB_URL_EXTRA:-}
-      DB_REPLICA_URL: jdbc:mysql://10.10.1.22:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC${DB_URL_EXTRA:-}
+      # 원본을 잃고 복제본을 올리면(실험 D7, promote-replica.sh) DB_PRIMARY_HOST와 DB_REPLICA_HOST를 둘 다 db-2로 바꾼다
+      DB_URL: jdbc:mysql://${DB_PRIMARY_HOST:-10.10.1.21}:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC${DB_URL_EXTRA:-}
+      DB_REPLICA_URL: jdbc:mysql://${DB_REPLICA_HOST:-10.10.1.22}:3306/serial?characterEncoding=UTF-8&connectionTimeZone=UTC${DB_URL_EXTRA:-}
       DB_USERNAME: serial
       DB_PASSWORD: ${DB_PASSWORD}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-30}

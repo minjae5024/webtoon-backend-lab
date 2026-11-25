@@ -13,6 +13,7 @@
 | `check-monitoring.sh` | 위 확인을 edge-1에 올려 서버에서 돌린다 |
 | `use-tailscale-ip.sh` | WSL에서 edge-1의 `HostName`을 Tailscale IP로 바꾼다(MagicDNS가 풀리지 않을 때) |
 | `backup.sh [이름]` | 지표 스냅샷, Grafana 주석, 부하 결과, 서버 상태를 `backup/`으로 내려받는다(`LOGS=true`면 로그까지) |
+| `promote-replica.sh` | 원본(db-1)을 잃었을 때 db-2를 원본으로 올리고 앱이 db-2에 쓰게 다시 배포한다(실험 D7). 되돌리기는 없다 |
 | `replay.sh <백업 폴더>` | 서버를 반납한 뒤 백업으로 Prometheus와 Grafana를 PC에서 다시 띄운다 |
 
 | 역할 | 서버 | 띄우는 것 |
