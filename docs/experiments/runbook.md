@@ -1,6 +1,6 @@
 # 본 가동 절차 (PC 세션)
 
-사용자 PC(WSL)에서 도는 Claude 세션이 본 가동(11/26 19:00 ~ 11/29 12:00)에서 따르는 절차다. 도구는 모두 `main`에 있다. 시간표는 [experiment-plan.md](../experiment-plan.md) 4에 있고, 이 문서는 실험마다 실행할 명령과 보고할 값을 적는다.
+사용자 PC(WSL)에서 도는 Claude 세션이 본 가동(11/26 10:00 ~ 11/29 12:00)에서 따르는 절차다. 도구는 모두 `main`에 있다. 시간표는 [experiment-plan.md](../experiment-plan.md) 4에 있고, 이 문서는 실험마다 실행할 명령과 보고할 값을 적는다.
 
 ## 먼저 읽을 것
 
@@ -11,8 +11,8 @@
 
 ## 반드시 지킬 것
 
-0. **사용자가 있을 때만 진행한다.** 노트북을 켜 둔 채 혼자 실험하지 않는다. 사용자가 자리를 뜨면 돌고 있는 측정이 끝나는 대로 멈추고, 바꾼 설정을 기본값으로 되돌린다. 밤에 도는 것은 서버에서 혼자 도는 E2(1-6)뿐이다.
-1. **비용**: plan의 `estimated_hourly_cost_krw`와 66시간 기준 예상 금액을 사용자에게 보여 주고 승인받은 뒤 apply한다. 계획은 서버 8대를 계속 켜는 것이라 시간당 1,511.2원, 66시간이면 약 99,700원이다.
+0. **사용자가 있을 때만 진행한다.** 노트북을 켜 둔 채 혼자 실험하지 않는다. 사용자가 자리를 뜨면 돌고 있는 측정이 끝나는 대로 멈추고, 바꾼 설정을 기본값으로 되돌린다. 밤에 도는 것은 서버에서 혼자 도는 E2(1-12)뿐이다.
+1. **비용**: plan의 `estimated_hourly_cost_krw`와 74시간 기준 예상 금액을 사용자에게 보여 주고 승인받은 뒤 apply한다. 계획은 서버 8대를 계속 켜는 것이라 시간당 1,511.2원, 74시간이면 약 111,800원이다.
 2. **비밀 값**: 예행과 같다. `servers.env`, tfstate, tfplan, 토큰, 공인 IP, Tailscale IP는 출력하지도 보고하지도 않는다.
 3. **저장소**: 커밋과 푸시를 하지 않는다. 고칠 것은 diff와 이유를 보고한다. 측정 원본(`loadtest/results/`)은 PC에 남기고, 보고에는 `.md`의 내용을 붙인다.
 4. **수치를 꾸미지 않는다**: k6 결과와 Prometheus 값만 옮긴다. 다시 잰 값이 다르면 둘 다 보고한다.
@@ -25,7 +25,7 @@
 8. **시간이 밀리면** 계획 4의 "밀릴 때" 순서대로 버린다. 버린 실험과 이유를 보고한다.
 9. **`<한계 처리량>`**: 절차의 `RATE=<한계의 N%>`, `PEAK_RPS=<A0 한계 처리량>`은 1-2에서 찾은 값으로 바꿔 넣는다.
 
-## 0. 준비 (11/26 18:00까지)
+## 0. 준비 (11/26 09:30까지)
 
 1. 최신 `main`을 받는다(예행과 같은 순서). 이 문서가 있는 커밋 이후여야 한다.
    - `infra/deploy/gen-secrets.sh`를 다시 실행한다. 나중에 더한 비밀번호(`RABBITMQ_PASSWORD`)가 `servers.env`에 채워진다. 없으면 `deploy.sh mid`가 멈춘다.
@@ -43,9 +43,11 @@
    핵심 3개는 알림 소비를 끈 채로 잰다(`docs/design.md` 10). 켜는 때는 아래 절차에 적었다.
 3. `infra/terraform/terraform.tfvars`에서 `stage = "main"`, `load_test = true`. 사용자에게 `tag:serial` 인증 키를 새로 만들어 달라고 한다.
 
-## 1일차, 목 11/26: 기반과 핵심
+## 1일차, 목 11/26: 기반, 핵심, 저장소 장애
 
-### 1-1. 서버 생성과 배포 (19:00 ~ 20:30)
+10:00에 시작한다. 사용자가 자리를 비우는 동안은 멈추고, 돌아오면 다음 절부터 이어 간다. 자리를 뜨기 전에는 1-12(백업과 밤 측정)를 하고 간다.
+
+### 1-1. 서버 생성과 배포 (10:00 ~ 11:30)
 
 [pc-session-runbook.md](../rehearsal/pc-session-runbook.md)의 순서와 같다. 다른 점만 적는다.
 
@@ -70,7 +72,7 @@
 
 - 중간 보고(apply 완료, 배포 완료, 확인 완료)를 보낸다.
 
-### 1-2. A0 한계 지점 (20:30 ~ 21:00)
+### 1-2. A0 한계 지점 (11:30 ~ 12:00)
 
 기본 설정, 앱 서버 3대. 초당 200건에서 시작해 200건씩 12단계(약 14분) 올린다. 실패율이나 응답 시간이 기준을 넘으면 k6가 스스로 멈춘다.
 
@@ -83,7 +85,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 - **한계 처리량**: 실패율 1% 미만이고 p95가 1초 미만인 마지막 단계의 처리량이다. 이 값을 아래에서 계속 쓰니 보고 첫 줄에 적는다.
 - load-1의 CPU가 80%를 넘었으면 발생기가 먼저 한계에 닿은 것이다. 그 사실을 보고한다.
 
-### 1-3. B1 앱 서버 수 (21:00 ~ 21:40)
+### 1-3. B1 앱 서버 수 (12:00 ~ 12:40)
 
 앱 서버를 1대, 2대로 줄여 같은 `ramp`를 돌린다. 3대는 A0의 값을 쓴다. 입구(nginx)의 대상만 바꾸고 앱 컨테이너는 그대로 둔다.
 
@@ -95,21 +97,9 @@ sed -i 's/^APP_SERVERS=.*/APP_SERVERS="10.10.1.11"/' infra/deploy/servers.env &&
 NOTE="B1, app 1대" loadtest/run.sh ramp STEPS=12
 ```
 
-2대(`"10.10.1.11 10.10.1.12"`)로 한 번 더 한 뒤 3대로 되돌리고 `deploy.sh edge`를 실행한다. 21:40까지 못 끝내면 2대는 다음 날로 미룬다.
+2대(`"10.10.1.11 10.10.1.12"`)로 한 번 더 한 뒤 3대로 되돌리고 `deploy.sh edge`를 실행한다. 12:40까지 못 끝내면 2대는 저녁으로 미룬다.
 
-### 1-4. A1 정시 공개 ① `none` (21:45 ~ 22:15)
-
-1. 21:45: `CACHE_STRATEGY=none`으로 바꾸고 `deploy.sh app`.
-2. `loadtest/run.sh ids`로 다음 공개가 13:00Z(22:00 KST)인지 확인한다.
-3. 21:55 안에 시작한다. 시나리오가 공개 1분 전까지 기다렸다가 돈다. `PEAK_RPS`는 A0의 한계 처리량을 쓴다. 이 값은 이후 모든 방식에서 같게 둔다.
-
-   ```bash
-   NOTE="A1 실제 공개 ①, none" loadtest/run.sh publish-spike PEAK_RPS=<A0 한계 처리량>
-   ```
-
-4. 보고에 `새 회차가 목록에 보이기까지`와 Grafana의 "MySQL 초당 질의", "카탈로그 캐시 (결과별)", "DB 커넥션 풀"을 공개 전후로 적는다.
-
-### 1-5. A3 구매 (22:30 ~ 23:45)
+### 1-4. A3 구매 (13:20 ~ 14:35)
 
 `CACHE_STRATEGY=prewarm`으로 되돌린다. 차감 방식마다 아래를 한 묶음으로 돈다. 방식 순서는 `none` → `pessimistic` → `optimistic` → `conditional`이다.
 
@@ -133,7 +123,89 @@ NOTE="B1, app 1대" loadtest/run.sh ramp STEPS=12
 - `none`은 잔액과 원장이 어긋나는 것이 정상이다. 어긋난 건수가 이 방식의 결과다.
 - 끝나면 `PURCHASE_LOCK=conditional`로 되돌리고 `deploy.sh app`.
 
-### 1-6. 백업과 밤 측정 (23:45 ~)
+### 1-5. A1 정각 재현 `none` (14:40 ~ 15:05), `ttl` (16:40 ~ 17:05)
+
+방식 넷을 같은 조건으로 비교하려고, 22:00 실제 공개 말고도 정각 공개를 재현해 잰다. 재현은 공개 회차를 101개로 맞춘다(full 데이터의 금요일 22:00 공개가 101개다). 정각 20분 전에 시작한다.
+
+1. `CACHE_STRATEGY=<방식>`, `deploy.sh app`
+2. 다음 정각에 공개할 회차를 등록하고 대상 ID를 다시 뽑는다. 출력의 다음 공개가 그 정각이어야 한다
+
+   ```bash
+   loadtest/run.sh schedule-publish COUNT=101
+   ```
+
+3. `PEAK_RPS`는 A0의 한계 처리량을 쓴다. 이 값은 이후 모든 방식과 실제 공개에서 같게 둔다
+
+   ```bash
+   NOTE="A1 정각 재현, <방식>" loadtest/run.sh publish-spike PEAK_RPS=<A0 한계 처리량>
+   ```
+
+4. 끝나면 `CACHE_STRATEGY=prewarm`, `deploy.sh app`
+
+보고: `새 회차가 목록에 보이기까지`, Grafana의 "MySQL 초당 질의", "카탈로그 캐시 (결과별)", "DB 커넥션 풀"을 공개 전후로. 남은 두 방식(`lock`, `prewarm`)은 3-8에서 재현한다.
+
+### 1-6. A2 조회수 (15:05 ~ 15:50)
+
+방식마다(`direct` → `redis` → `memory`) 아래를 한 묶음으로 한다. 부하는 초당 1,000건과, A0 한계 처리량의 80% 두 가지다.
+
+1. `VIEW_COUNT_MODE=<방식>`, `deploy.sh app`
+2. 조회수 합계를 잰다: `loadtest/run.sh views-total`
+3. `NOTE="A2, <방식>" loadtest/run.sh views-likes RATE=1000 DURATION=2m`
+4. 2분 기다린 뒤 다시 `views-total`. 늘어난 양을 결과의 `/episodes/{id} 200` 통과 수와 비교한다(반영률)
+5. `RATE=<한계의 80%>`로 2 ~ 4를 한 번 더
+
+보고에 Grafana의 "조회수 기록과 유실", "조회수 일괄 반영 (5분 합계)", "MySQL 초당 질의", "InnoDB 행 락 대기와 교착 상태"를 적는다. 끝나면 `VIEW_COUNT_MODE=redis`, `deploy.sh app`.
+
+### 1-7. D1, D2 Redis 중지 (15:50 ~ 16:40)
+
+배경 부하를 띄우고 2분 뒤 주입, 3분 뒤 되돌린다. 보고는 `docs/incidents/TEMPLATE.md`의 항목(가설, 관측, 원인)에 맞춘다.
+
+```bash
+NOTE="D1 배경" loadtest/run.sh start mixed RATE=<한계의 50%> DURATION=8m
+```
+
+| 실험 | 주입 | 볼 것 |
+|---|---|---|
+| D1 | `loadtest/chaos.sh cache-redis start` → 3분 → `stop` | 응답 시간, 오류율, "MySQL 초당 질의", 되돌린 뒤 정상으로 돌아오는 시간 |
+| D2 | `loadtest/chaos.sh counter-redis start` → 3분 → `stop`. 앞뒤로 `views-total` | 회차 조회 성공률, 잃은 조회수 |
+
+### 1-8. D4 LLM 지연과 실패 (17:05 ~ 17:35)
+
+같은 배경 부하(8분)에서 한다.
+
+1. `LATENCY_MS=5000 loadtest/chaos.sh llm-delay start` → 3분 → `stop`
+2. `loadtest/chaos.sh llm-fail start` → 3분 → `stop`
+
+보고: 댓글 작성(`POST /episodes/{id}/comments`)의 p95와 실패율, "판별 서킷 브레이커 상태", "댓글 판별 호출 결과", 되돌린 뒤 PENDING이 해소되는 시간.
+
+### 1-9. F1 인덱스 (17:35 ~ 18:05)
+
+1. `loadtest/sql.sh db-1 f1-explain.sql` (기준)
+2. `loadtest/sql.sh db-1 f1-index.sql mode=INVISIBLE`
+3. `loadtest/sql.sh db-1 f1-explain.sql` (끈 뒤)
+4. `NOTE="F1, 인덱스 끔" loadtest/run.sh mixed RATE=<한계의 50%> DURATION=2m`
+5. `loadtest/sql.sh db-1 f1-index.sql mode=VISIBLE`. 끝나면 반드시 되돌린다(다른 측정에 영향을 준다)
+
+보고: 질의별 `actual time`과 읽은 행 수(`rows`)의 전후, 4번의 경로별 p95(A0의 같은 부하 단계와 비교).
+
+### 1-10. 저녁, 자리에 있는 동안
+
+아래 "가능하면 하는 실험"에서 순서대로 고른다. 정각 공개를 쓰는 실험(H6, M2)은 20분 전에 시작한다.
+
+### 1-11. A1 실제 공개 ① `none` (21:45 ~ 22:15, 자리에 있을 때만)
+
+1. 21:45: `CACHE_STRATEGY=none`으로 바꾸고 `deploy.sh app`. 자리에 없으면 건너뛴다. 실제 공개 측정은 2일차(②)와 3일차(③)에도 있다.
+2. `loadtest/run.sh ids`로 다음 공개가 13:00Z(22:00 KST)인지 확인한다.
+3. 21:55 안에 시작한다. 시나리오가 공개 1분 전까지 기다렸다가 돈다. `PEAK_RPS`는 1-5와 같은 값이다.
+
+   ```bash
+   NOTE="A1 실제 공개 ①, none" loadtest/run.sh publish-spike PEAK_RPS=<A0 한계 처리량>
+   ```
+
+4. 보고에 `새 회차가 목록에 보이기까지`와 Grafana의 "MySQL 초당 질의", "카탈로그 캐시 (결과별)", "DB 커넥션 풀"을 공개 전후로 적는다.
+5. 끝나면 `CACHE_STRATEGY=prewarm`, `deploy.sh app`
+
+### 1-12. 백업과 밤 측정 (자리를 뜨기 전)
 
 1. 1일차 백업을 받는다. 1 ~ 2분 걸린다.
 
@@ -159,68 +231,46 @@ NOTE="B1, app 1대" loadtest/run.sh ramp STEPS=12
 
 4. E2 보고에는 시작과 끝의 값을 적는다. Grafana의 "JVM 힙 사용량", "DB 커넥션 풀", "디스크 사용률 (/)", "Kafka 소비 지연"에서 본다. 8시간 동안 계속 오르기만 한 값이 있는지 본다.
 
-## 2일차, 금 11/27: 핵심 마무리와 저장소 장애
+## 2일차, 금 11/27: 정합성과 알림
 
 사용자가 있는 저녁(19:00 ~)에 한다. 낮에 사용자가 시간이 나면 "가능하면 하는 실험"에서 골라 한다.
 
 ### 2-0. E2 수집 (19:00 ~ 19:10)
 
-1. E2 결과를 가져와 보고한다(1-6).
+1. E2 결과를 가져와 보고한다(1-12).
 2. 핵심 측정을 위해 알림 소비를 멈춘다.
 
    ```bash
    loadtest/chaos.sh consumers start
    ```
 
-### 2-1. A2 조회수 (19:10 ~ 19:55)
+### 2-1. C1 복제 지연과 쓴 직후 읽기 (19:10 ~ 19:50)
 
-방식마다(`direct` → `redis` → `memory`) 아래를 한 묶음으로 한다. 부하는 초당 1,000건과, A0 한계 처리량의 80% 두 가지다.
+1. 기준(쓰기 부하 없음): 아래 둘을 함께 돌린다
 
-1. `VIEW_COUNT_MODE=<방식>`, `deploy.sh app`
-2. 조회수 합계를 잰다: `loadtest/run.sh views-total`
-3. `NOTE="A2, <방식>" loadtest/run.sh views-likes RATE=1000 DURATION=2m`
-4. 2분 기다린 뒤 다시 `views-total`. 늘어난 양을 결과의 `/episodes/{id} 200` 통과 수와 비교한다(반영률)
-5. `RATE=<한계의 80%>`로 2 ~ 4를 한 번 더
+   ```bash
+   loadtest/run.sh write-read
+   ```
 
-보고에 Grafana의 "조회수 기록과 유실", "조회수 일괄 반영 (5분 합계)", "MySQL 초당 질의", "InnoDB 행 락 대기와 교착 상태"를 적는다. 끝나면 `VIEW_COUNT_MODE=redis`, `deploy.sh app`.
+   ```bash
+   loadtest/repl-lag.sh 120
+   ```
 
-### 2-2. D1, D2 Redis 중지 (19:55 ~ 20:45)
+2. 쓰기 부하를 건다: `VIEW_COUNT_MODE=direct`, `deploy.sh app` → `loadtest/run.sh start views-likes RATE=<한계의 80%> DURATION=10m`
+3. 1을 다시 한다
+4. `VIEW_COUNT_MODE=redis`, `deploy.sh app`
 
-배경 부하를 띄우고 2분 뒤 주입, 3분 뒤 되돌린다. 보고는 `docs/incidents/TEMPLATE.md`의 항목(가설, 관측, 원인)에 맞춘다.
+보고: 흐름별(`purchase`, `comment`) `write_read_stale`과 `write_read_visible_ms`, 복제 지연 분포(p50, p95, p99, 최대), Grafana "복제 지연". 가설은 "구매는 원본에서 확인하므로 0%, 댓글은 복제가 늦으면 안 보인다"다.
 
-```bash
-NOTE="D1 배경" loadtest/run.sh start mixed RATE=<한계의 50%> DURATION=8m
-```
+### 2-2. 가능하면 하는 실험 (19:50 ~ 21:40)
 
-| 실험 | 주입 | 볼 것 |
-|---|---|---|
-| D1 | `loadtest/chaos.sh cache-redis start` → 3분 → `stop` | 응답 시간, 오류율, "MySQL 초당 질의", 되돌린 뒤 정상으로 돌아오는 시간 |
-| D2 | `loadtest/chaos.sh counter-redis start` → 3분 → `stop`. 앞뒤로 `views-total` | 회차 조회 성공률, 잃은 조회수 |
+아래 "가능하면 하는 실험"에서 순서대로 고른다. 21:40에는 멈추고 설정을 기본값으로 되돌린다.
 
-### 2-3. D4 LLM 지연과 실패 (20:45 ~ 21:15)
+### 2-3. A1 실제 공개 ② `prewarm` (21:45 ~ 22:15)
 
-같은 배경 부하(8분)에서 한다.
+1-11과 같다. `CACHE_STRATEGY=prewarm`(기본값), 같은 `PEAK_RPS`. 알림 소비는 멈춘 채로 둔다.
 
-1. `LATENCY_MS=5000 loadtest/chaos.sh llm-delay start` → 3분 → `stop`
-2. `loadtest/chaos.sh llm-fail start` → 3분 → `stop`
-
-보고: 댓글 작성(`POST /episodes/{id}/comments`)의 p95와 실패율, "판별 서킷 브레이커 상태", "댓글 판별 호출 결과", 되돌린 뒤 PENDING이 해소되는 시간.
-
-### 2-4. F1 인덱스 (21:15 ~ 21:45)
-
-1. `loadtest/sql.sh db-1 f1-explain.sql` (기준)
-2. `loadtest/sql.sh db-1 f1-index.sql mode=INVISIBLE`
-3. `loadtest/sql.sh db-1 f1-explain.sql` (끈 뒤)
-4. `NOTE="F1, 인덱스 끔" loadtest/run.sh mixed RATE=<한계의 50%> DURATION=2m`
-5. `loadtest/sql.sh db-1 f1-index.sql mode=VISIBLE`. 21:40까지는 반드시 되돌린다(22:00 공개 측정에 영향을 준다)
-
-보고: 질의별 `actual time`과 읽은 행 수(`rows`)의 전후, 4번의 경로별 p95(A0의 같은 부하 단계와 비교).
-
-### 2-5. A1 정시 공개 ② `prewarm` (21:45 ~ 22:15)
-
-1-4와 같다. `CACHE_STRATEGY=prewarm`(기본값), 같은 `PEAK_RPS`. 알림 소비는 멈춘 채로 둔다.
-
-### 2-6. D3 알림 따라잡기 (22:15 ~ 23:00)
+### 2-4. D3 알림 따라잡기 (22:15 ~ 23:00)
 
 22:00 공개의 이벤트가 Kafka에 쌓여 있다.
 
@@ -242,25 +292,7 @@ NOTE="D1 배경" loadtest/run.sh start mixed RATE=<한계의 50%> DURATION=8m
 
 보고: 두 경우의 발송 시간, 적재 수와 기대 수, 중복으로 걸러진 수(`notification_duplicate_skipped_total`).
 
-### 2-7. C1 복제 지연과 쓴 직후 읽기 (23:00 ~ 23:40)
-
-1. 기준(쓰기 부하 없음): 아래 둘을 함께 돌린다
-
-   ```bash
-   loadtest/run.sh write-read
-   ```
-
-   ```bash
-   loadtest/repl-lag.sh 120
-   ```
-
-2. 쓰기 부하를 건다: `VIEW_COUNT_MODE=direct`, `deploy.sh app` → `loadtest/run.sh start views-likes RATE=<한계의 80%> DURATION=10m`
-3. 1을 다시 한다
-4. `VIEW_COUNT_MODE=redis`, `deploy.sh app`
-
-보고: 흐름별(`purchase`, `comment`) `write_read_stale`과 `write_read_visible_ms`, 복제 지연 분포(p50, p95, p99, 최대), Grafana "복제 지연". 가설은 "구매는 원본에서 확인하므로 0%, 댓글은 복제가 늦으면 안 보인다"다.
-
-### 2-8. 백업 (23:40 ~ 23:50)
+### 2-5. 백업 (23:00 ~ 23:10)
 
 ```bash
 infra/deploy/backup.sh day2
@@ -373,20 +405,13 @@ TARGET=db-1 loadtest/chaos.sh net-delay start && ssh app-1 ping -c 3 10.10.1.21;
 
 보고: 순서마다 기대 수, 적재 수, 발송 시간, 초당 적재 수, Grafana "Kafka 소비 지연"·"RabbitMQ 큐 (실험 G5)"·"알림 적재와 푸시", mid-1과 app-1의 CPU. 끝나면 `NOTIFICATION_SEND_BROKER=kafka`, `APP_ENV_*` 삭제, `NOTIFICATION_CONSUME=false`로 `deploy.sh app`.
 
-### 3-8. A1 정각 재현 `ttl`, `lock` (17:35 ~ 18:05, 19:40 ~ 20:05)
+### 3-8. A1 정각 재현 `lock` (17:35 ~ 18:05), `prewarm` (19:40 ~ 20:05)
 
-정각 20분 전에 시작한다. 방식만 다르고 절차는 같다.
-
-1. `CACHE_STRATEGY=<방식>`, `deploy.sh app`
-2. `loadtest/run.sh schedule-publish COUNT=100` (다음 정각 공개 회차 100개)
-3. `NOTE="A1 정각 재현, <방식>" loadtest/run.sh publish-spike PEAK_RPS=<A0 한계 처리량>`
-4. 끝나면 `CACHE_STRATEGY=prewarm`, `deploy.sh app`
-
-보고는 1-4와 같다. 실제 공개(22:00)와 재현은 공개되는 회차 수가 다르므로 `ids` 출력의 회차 수를 함께 적는다.
+1-5와 같다(`COUNT=101`, 같은 `PEAK_RPS`). 이로써 방식 넷이 모두 같은 조건의 재현 측정을 하나씩 갖는다. 실제 공개(22:00)는 1-11, 2-3, 3-9다.
 
 ### 3-9. A1 실제 공개 ③ `prewarm`, 알림 켬 (21:45 ~ 22:15)
 
-`NOTIFICATION_CONSUME=true`로 `deploy.sh app`을 한 뒤 1-4와 같이 한다. 공개 직후 알림 발송이 함께 도는 동안의 응답 시간을 2-5(알림 끔)와 비교한다. 끝나면 `NOTIFICATION_CONSUME=false`.
+`NOTIFICATION_CONSUME=true`로 `deploy.sh app`을 한 뒤 1-11과 같이 한다. 공개 직후 알림 발송이 함께 도는 동안의 응답 시간을 2-3(알림 끔)과 비교한다. 끝나면 `NOTIFICATION_CONSUME=false`.
 
 ### 3-10. 백업 (23:30 ~ 23:40)
 
@@ -467,7 +492,7 @@ LOGS=true infra/deploy/backup.sh before-d7
 
 ## 가능하면 하는 실험
 
-앞 실험이 일찍 끝나거나 금요일 낮에 사용자가 시간이 날 때 한다. 순서는 B2 → H4 → S1 → G2 → H6 → M2 → H2다. 하나에 20 ~ 40분이다.
+앞 실험이 일찍 끝나거나 1일차 저녁(1-10), 2일차 저녁(2-2), 금요일 낮에 사용자가 시간이 날 때 한다. 순서는 B2 → H4 → S1 → G2 → H6 → M2 → H2다. 하나에 20 ~ 40분이다.
 
 **B2 커넥션 풀**: `APP_ENV_DB_POOL_SIZE=10`, `APP_ENV_DB_REPLICA_POOL_SIZE=10`으로 `deploy.sh app` → `NOTE="B2, 풀 10" loadtest/run.sh ramp STEPS=12` → 100으로 다시. 기본값 30은 A0의 값을 쓴다. 보고: 단계별 표와 "풀 대기 최대", "MySQL 실행 중 스레드 최대".
 
@@ -480,15 +505,15 @@ LOGS=true infra/deploy/backup.sh before-d7
 
 **G2 느린 소비**: `loadtest/chaos.sh consumers start` → `publish-now.sql count=100` → `LATENCY_MS=2000 loadtest/chaos.sh push-delay start` → `consumers stop` → 10분 동안 "Kafka 소비 지연"과 로그의 재조정(`{role="app"} |~ "Revoking|rebalanc"`)을 본다 → `APP_ENV_SPRING_KAFKA_CONSUMER_MAXPOLLRECORDS=50`으로 다시 → `push-delay stop`, 설정 삭제.
 
-**H6 입구 캐시**: 3-8과 같은 정각 재현을 `CACHE_STRATEGY=none`, `NGINX_MICROCACHE=1s`(`deploy.sh edge`)로 한다. 끝나면 지우고 `deploy.sh edge`. HIT 비율은 아래로 본다.
+**H6 입구 캐시**: 1-5와 같은 정각 재현을 `CACHE_STRATEGY=none`, `NGINX_MICROCACHE=1s`(`deploy.sh edge`)로 한다. 끝나면 지우고 `deploy.sh edge`. HIT 비율은 아래로 본다.
 
 ```bash
 ssh load-1 "for i in \$(seq 50); do curl -s -o /dev/null -D - http://10.10.0.11/updates/today | grep -i x-cache-status; done | sort | uniq -c"
 ```
 
-**M2 시계 어긋남**: 정각 15분 전에 `TARGET=app-2 SKEW=3 loadtest/chaos.sh clock-skew start` → 3-8의 2, 3(`CACHE_STRATEGY=prewarm`) → `clock-skew stop`. 결과의 `publish_visible_early_ms`에 값이 있으면 공개 전에 보인 것이다. 시계를 바꾼 동안 app-2의 지표와 로그 시각도 3초 어긋난다.
+**M2 시계 어긋남**: 정각 15분 전에 `TARGET=app-2 SKEW=3 loadtest/chaos.sh clock-skew start` → 1-5의 2, 3(`CACHE_STRATEGY=prewarm`) → `clock-skew stop`. 결과의 `publish_visible_early_ms`에 값이 있으면 공개 전에 보인 것이다. 시계를 바꾼 동안 app-2의 지표와 로그 시각도 3초 어긋난다.
 
-**H2 복제 적용 스레드**: 2-7의 2, 3을 `loadtest/sql.sh db-2 --root h2-replica-workers.sql workers=1`과 `workers=8`로 다시 한다. 끝나면 `workers=4`.
+**H2 복제 적용 스레드**: 2-1의 2, 3을 `loadtest/sql.sh db-2 --root h2-replica-workers.sql workers=1`과 `workers=8`로 다시 한다. 끝나면 `workers=4`.
 
 ## 매일 끝에
 
