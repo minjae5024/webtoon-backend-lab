@@ -1,11 +1,16 @@
 package com.study.serial.common.db;
 
+import java.time.Duration;
+
 import javax.sql.DataSource;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -40,12 +45,19 @@ public class DataSourceConfig {
 		return dataSource;
 	}
 
+	/**
+	 * 복제본 실패 시 원본으로 넘기기는 app.datasource.replica-fallback.enabled로 켠다(ReplicaFallbackDataSource).
+	 */
 	@Bean
 	@Primary
 	DataSource dataSource(@Qualifier("primaryDataSource") DataSource primary,
-			@Qualifier("replicaDataSource") ObjectProvider<DataSource> replica) {
+			@Qualifier("replicaDataSource") ObjectProvider<DataSource> replica,
+			@Value("${app.datasource.replica-fallback.enabled:false}") boolean fallback,
+			@Value("${app.datasource.replica-fallback.retry-after:5s}") Duration retryAfter,
+			ObjectProvider<MeterRegistry> registry) {
 		LazyConnectionDataSourceProxy proxy = new LazyConnectionDataSourceProxy(primary);
-		replica.ifAvailable(proxy::setReadOnlyDataSource);
+		replica.ifAvailable(r -> proxy.setReadOnlyDataSource(fallback ? new ReplicaFallbackDataSource(r, primary,
+				retryAfter, registry.getIfAvailable(SimpleMeterRegistry::new)) : r));
 		return proxy;
 	}
 

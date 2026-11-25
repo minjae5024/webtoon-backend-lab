@@ -45,7 +45,13 @@ app:
       username: ${DB_REPLICA_USERNAME:${DB_USERNAME:serial}}
       password: ${DB_REPLICA_PASSWORD:${DB_PASSWORD:}}
       maximum-pool-size: ${DB_REPLICA_POOL_SIZE:20}
+      # 커넥션을 얻지 못할 때 기다리는 한도(ms). HikariCP 기본값은 30초다. 실험 D5에서 줄여 본다
+      connection-timeout: ${DB_REPLICA_CONNECTION_TIMEOUT:30000}
       read-only: true
+    # 복제본에서 커넥션을 얻지 못하면 retry-after 동안 원본에서 읽는다(common.db.ReplicaFallbackDataSource, 실험 D5)
+    replica-fallback:
+      enabled: ${DB_REPLICA_FALLBACK:false}
+      retry-after: ${DB_REPLICA_RETRY_AFTER:5s}
   redis:
     cache:
       host: ${REDIS_CACHE_HOST:localhost}
