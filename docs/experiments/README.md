@@ -1,6 +1,6 @@
 # 실험 현황판
 
-본 가동(11/26 ~ 11/29)에서 하는 실험 40개의 상태다. 계획은 [experiment-plan.md](../experiment-plan.md), 시간순 기록은 [journal.md](journal.md), 지원서용 요약은 [portfolio.md](../portfolio.md)에 있다.
+본 가동(11/26 ~ 11/29)에서 하는 실험 40개의 상태다. 계획은 [experiment-plan.md](../experiment-plan.md), 시간순 기록은 [journal.md](journal.md), 지원서용 요약은 [portfolio.md](../portfolio.md), PC 세션의 실행 절차는 [runbook.md](runbook.md)에 있다.
 
 > 마지막 갱신: 2026-11-25 (계획 수립, 측정 전)
 
