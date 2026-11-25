@@ -19,6 +19,23 @@ public class NotificationSettings {
 	/** 첫 시도 뒤의 재시도 횟수. 넘으면 DLQ로 보낸다. */
 	private int retryMaxAttempts = 3;
 
+	/** 분배한 발송 메시지를 실어 나를 브로커(실험 G5). 공개 이벤트(episode.published)는 어느 쪽이든 Kafka로 간다. */
+	private SendBroker sendBroker = SendBroker.KAFKA;
+
+	public enum SendBroker {
+
+		KAFKA, RABBITMQ
+
+	}
+
+	public SendBroker getSendBroker() {
+		return this.sendBroker;
+	}
+
+	public void setSendBroker(SendBroker sendBroker) {
+		this.sendBroker = sendBroker;
+	}
+
 	public int getBatchSize() {
 		return this.batchSize;
 	}

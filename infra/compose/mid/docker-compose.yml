@@ -54,6 +54,29 @@ services:
       retries: 12
       start_period: 20s
 
+  # 실험 G5: 알림 발송 구간을 RabbitMQ로도 보낸다. 앱이 NOTIFICATION_SEND_BROKER=rabbitmq일 때만 쓴다
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    restart: unless-stopped
+    # 데이터 폴더가 노드 이름(rabbit@호스트 이름)을 따른다. 고정하지 않으면 컨테이너를 새로 만들 때마다 큐를 잃는다
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      # Prometheus 지표(rabbitmq_prometheus). 큐별 값은 /metrics/per-object
+      - "15692:15692"
+    environment:
+      RABBITMQ_DEFAULT_USER: serial
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
@@ -110,5 +133,6 @@ services:
 
 volumes:
   redis-counter-data:
+  rabbitmq-data:
   kafka-data:
   postgres-data:

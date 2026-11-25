@@ -23,3 +23,5 @@ services:
   redis-counter-exporter: { network_mode: "service:host", ports: !reset [] }
   kafka-exporter: { network_mode: "service:host", ports: !reset [] }
   postgres-exporter: { network_mode: "service:host", ports: !reset [] }
+  # 서버에서는 노드 이름을 고정하려고 호스트 이름을 주지만, 네트워크를 함께 쓰면 호스트 이름을 줄 수 없다
+  rabbitmq: { network_mode: "service:host", ports: !reset [], hostname: !reset "" }

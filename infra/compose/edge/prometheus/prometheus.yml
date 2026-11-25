@@ -38,6 +38,13 @@ scrape_configs:
     file_sd_configs:
       - files: [/etc/prometheus/targets/kafka.yml]
 
+  # 실험 G5의 RabbitMQ. 큐별 적체를 보려고 per-object 경로를 쓴다
+  - job_name: rabbitmq
+    metrics_path: /metrics/per-object
+    static_configs:
+      - targets: ["10.10.1.31:15692"]
+        labels: { host: mid-1 }
+
   - job_name: postgres
     static_configs:
       - targets: ["10.10.1.31:9187"]

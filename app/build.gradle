@@ -23,6 +23,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'
 	implementation 'org.springframework.boot:spring-boot-starter-kafka'
+	// 실험 G5: 알림 발송 구간을 RabbitMQ로도 보낸다(app.notification.send-broker)
+	implementation 'org.springframework.boot:spring-boot-starter-amqp'
 	implementation 'io.github.resilience4j:resilience4j-circuitbreaker:2.4.0'
 	implementation 'io.github.resilience4j:resilience4j-ratelimiter:2.4.0'
 	implementation 'io.github.resilience4j:resilience4j-micrometer:2.4.0'
@@ -43,6 +45,7 @@ dependencies {
 	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 	testImplementation 'org.testcontainers:testcontainers-mysql'
 	testImplementation 'org.testcontainers:testcontainers-kafka'
+	testImplementation 'org.testcontainers:testcontainers-rabbitmq'
 	testImplementation 'org.testcontainers:testcontainers-postgresql'
 	testImplementation 'org.awaitility:awaitility'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

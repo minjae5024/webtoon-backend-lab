@@ -82,7 +82,7 @@ case "$role" in
   mid)
     push mid-1 mid "REDIS_CACHE_PASSWORD=$REDIS_CACHE_PASSWORD" "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" \
       "REDIS_CACHE_MAXMEMORY=$REDIS_CACHE_MAXMEMORY" "REDIS_COUNTER_MAXMEMORY=$REDIS_COUNTER_MAXMEMORY" \
-      "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD"
+      "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD" "RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD"
     up mid-1 mid
     ;;
   db-primary)
@@ -118,7 +118,8 @@ case "$role" in
         "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" "SEARCH_DB_PASSWORD=$SEARCH_DB_PASSWORD" \
         "CACHE_STRATEGY=$CACHE_STRATEGY" "PURCHASE_LOCK=$PURCHASE_LOCK" "VIEW_COUNT_MODE=$VIEW_COUNT_MODE" \
         "MODERATION_BASE_URL=$MODERATION_BASE_URL" "CLOVASTUDIO_API_KEY=$CLOVASTUDIO_API_KEY" \
-        "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER" "${extra[@]}"
+        "SEARCH_EMBEDDING_PROVIDER=$SEARCH_EMBEDDING_PROVIDER" \
+        "NOTIFICATION_SEND_BROKER=${NOTIFICATION_SEND_BROKER:-kafka}" "RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD" "${extra[@]}"
       # .env는 Compose 파일 안의 ${...}를 채우고(DB_POOL_SIZE 등), extra.env는 컨테이너 환경 변수로 그대로 들어간다
       printf '%s\n' "${extra[@]}" | ssh "$host" "umask 077 && cat > /opt/serial/app/extra.env"
       if [[ ${DRAIN:-false} == true ]]; then
@@ -165,6 +166,8 @@ case "$role" in
       targets "$kind" | ssh edge-1 "mkdir -p /opt/serial/edge/prometheus/targets && cat > /opt/serial/edge/prometheus/targets/$kind.yml"
     done
     up edge-1 edge
+    # prometheus.yml은 파일만 바뀌어 컨테이너가 다시 만들어지지 않는다. 수집 작업(job)을 더했으면 다시 읽게 한다
+    ssh edge-1 "curl -sf -X POST http://10.10.0.11:9090/-/reload" < /dev/null
     ;;
   kafka-cluster)
     # 컨트롤러 셋 중 둘이 떠야 어느 브로커든 준비된다. 그래서 셋을 먼저 다 띄우고 나서 기다린다(--wait를 쓰지 않는다)

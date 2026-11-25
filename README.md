@@ -112,6 +112,6 @@ CI(GitHub Actions)는 위 테스트를 모두 돌리고, main에 병합되면 �
 - [문제별 측정 기록](docs/problems/), [장애 회고](docs/incidents/)
 - [로드맵](docs/roadmap.md), [본 가동 실험 계획](docs/experiment-plan.md), [실험 현황판](docs/experiments/README.md), [실험 일지](docs/experiments/journal.md)
 - [포트폴리오 요약](docs/portfolio.md): 문제별로 한 일과 결과, 근거 문서
-- [기술 메모](docs/notes/): Redis, MySQL 락·복제, Spring Batch, Kafka, Resilience4j, pgvector, Terraform, Prometheus·Loki, k6
+- [기술 메모](docs/notes/): Redis, MySQL 락·복제, Spring Batch, Kafka, RabbitMQ, Resilience4j, pgvector, Terraform, Prometheus·Loki, k6
 - [서버 배포 절차](infra/deploy/README.md), [부하 테스트와 장애 주입](loadtest/README.md)
 - [AI 활용 기록](docs/ai-log.md): 무엇을 맡겼고 어떻게 검증했는지, AI가 틀린 사례

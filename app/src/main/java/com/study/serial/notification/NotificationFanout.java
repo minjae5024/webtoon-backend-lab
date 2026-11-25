@@ -12,7 +12,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,7 +28,7 @@ class NotificationFanout {
 
 	private final JdbcClient jdbc;
 
-	private final KafkaTemplate<String, String> kafka;
+	private final NotificationSendQueue queue;
 
 	private final JsonMapper json;
 
@@ -39,10 +38,10 @@ class NotificationFanout {
 
 	private final MeterRegistry registry;
 
-	NotificationFanout(JdbcClient jdbc, KafkaTemplate<String, String> kafka, JsonMapper json,
+	NotificationFanout(JdbcClient jdbc, NotificationSendQueue queue, JsonMapper json,
 			NotificationSettings settings, PlatformTransactionManager transactionManager, MeterRegistry registry) {
 		this.jdbc = jdbc;
-		this.kafka = kafka;
+		this.queue = queue;
 		this.json = json;
 		this.settings = settings;
 		this.readOnly = new TransactionTemplate(transactionManager);
@@ -68,8 +67,7 @@ class NotificationFanout {
 			}
 			long to = page.get(page.size() - 1);
 			NotificationBatch batch = new NotificationBatch(event.episodeId(), event.seriesId(), after, to);
-			sends.add(this.kafka.send(NotificationMessages.NOTIFICATION_SEND, event.episodeId() + ":" + after,
-					this.json.writeValueAsString(batch)));
+			sends.add(this.queue.send(event.episodeId() + ":" + after, this.json.writeValueAsString(batch)));
 			after = to;
 		}
 		// 모두 보내졌는지 확인한 뒤에 반환해야 오프셋이 확정된다

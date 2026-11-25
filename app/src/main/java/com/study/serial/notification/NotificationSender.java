@@ -56,6 +56,11 @@ class NotificationSender {
 			groupId = "notification-sender", concurrency = "${app.notification.sender-concurrency:3}",
 			autoStartup = "${app.notification.consume:${app.worker.enabled:true}}")
 	void onBatch(String payload) {
+		deliver(payload);
+	}
+
+	/** 범위 하나의 구독자에게 알림을 적재하고 푸시한다. Kafka와 RabbitMQ 소비자가 함께 쓴다. */
+	void deliver(String payload) {
 		NotificationBatch batch = this.json.readValue(payload, NotificationBatch.class);
 		List<Long> members = this.readOnly.execute(status -> this.jdbc.sql("""
 				SELECT member_id FROM subscription

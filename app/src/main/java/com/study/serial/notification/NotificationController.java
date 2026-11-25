@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,10 +35,14 @@ class NotificationController {
 
 	private final KafkaListenerEndpointRegistry listeners;
 
-	NotificationController(JdbcClient jdbc, DlqReplayer replayer, KafkaListenerEndpointRegistry listeners) {
+	private final ObjectProvider<RabbitListenerEndpointRegistry> rabbitListeners;
+
+	NotificationController(JdbcClient jdbc, DlqReplayer replayer, KafkaListenerEndpointRegistry listeners,
+			ObjectProvider<RabbitListenerEndpointRegistry> rabbitListeners) {
 		this.jdbc = jdbc;
 		this.replayer = replayer;
 		this.listeners = listeners;
+		this.rabbitListeners = rabbitListeners;
 	}
 
 	/** 알림함. 최신순으로 size개, beforeId보다 오래된 것부터 이어 본다. */
@@ -72,6 +78,19 @@ class NotificationController {
 			}
 			state.put(id, container.isRunning());
 		}
+		// 발송 구간을 RabbitMQ로 보낼 때(실험 G5)는 그 소비자도 함께 멈추고 시작한다
+		this.rabbitListeners.ifAvailable(registry -> {
+			var container = registry.getListenerContainer(RabbitNotificationConfig.RabbitNotificationListener.ID);
+			if (container != null) {
+				if (running) {
+					container.start();
+				}
+				else {
+					container.stop();
+				}
+				state.put(RabbitNotificationConfig.RabbitNotificationListener.ID, container.isRunning());
+			}
+		});
 		return state;
 	}
 

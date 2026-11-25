@@ -17,7 +17,7 @@
 
 | 역할 | 서버 | 띄우는 것 |
 |---|---|---|
-| `mid` | mid-1 (10.10.1.31) | Redis 캐시(6379), Redis 집계(6380), Kafka(9092), PostgreSQL(5432) |
+| `mid` | mid-1 (10.10.1.31) | Redis 캐시(6379), Redis 집계(6380), Kafka(9092), PostgreSQL(5432), RabbitMQ(5672, 실험 G5) |
 | `db-primary` | db-1 (10.10.1.21) | MySQL 원본 |
 | `db-replica` | db-2 (10.10.1.22) | MySQL 복제본 |
 | `app` | app-1~3 (10.10.1.11~13) | 앱. app-1만 worker와 가짜 판별 서버를 맡는다 |
@@ -25,7 +25,7 @@
 | `agent` | 모든 서버 | node-exporter(9100), Alloy(컨테이너 로그 → Loki) |
 | `kafka-cluster` | kafka-1 ~ 3 (10.10.1.51 ~ 53) | 실험 G1용 Kafka 브로커 3대(복제 3, min.insync 2). kafka-1에 kafka-exporter(9308). `servers.env`의 `KAFKA_CLUSTER=true`일 때 |
 
-저장소 서버에는 지표 수집기가 함께 뜬다: mysqld-exporter(9104), redis_exporter(9121 캐시, 9122 집계), kafka-exporter(9308), postgres-exporter(9187).
+저장소 서버에는 지표 수집기가 함께 뜬다: mysqld-exporter(9104), redis_exporter(9121 캐시, 9122 집계), kafka-exporter(9308), postgres-exporter(9187). RabbitMQ는 자체 지표(15692)를 낸다.
 
 ## 1. 준비
 
@@ -134,6 +134,7 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
   APP_ENV_DB_POOL_SIZE=100
   APP_ENV_SPRING_THREADS_VIRTUAL_ENABLED=true
   ```
+- 알림 발송 브로커(실험 G5): `servers.env`의 `NOTIFICATION_SEND_BROKER=rabbitmq`로 바꾸고 `deploy.sh app`. 분배한 발송 메시지가 Kafka 대신 RabbitMQ 큐(`notification.send`)로 간다. 공개 이벤트는 그대로 Kafka로 간다. 예전에 만든 `servers.env`는 `gen-secrets.sh`를 다시 실행해 `RABBITMQ_PASSWORD`를 채운다.
 - 입구 실험 설정: `servers.env`의 `NGINX_LB`(분배 방식), `NGINX_MICROCACHE`(공개 GET 1초 캐시), `NGINX_RATE_LIMIT`(입구 전체 초당 한도), `PURCHASE_SERVERS`(구매 전용 서버)를 넣고 `deploy.sh edge`. 지우고 다시 배포하면 돌아온다.
 - 알림 소비: `NOTIFICATION_CONSUME=false`로 배포하면 app-1의 알림 소비자가 멈춘 채로 뜬다. 떠 있는 동안에는 `loadtest/chaos.sh consumers start|stop`으로 바꾼다.
 - 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
