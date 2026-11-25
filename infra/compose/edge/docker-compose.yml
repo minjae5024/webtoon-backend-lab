@@ -26,6 +26,8 @@ services:
       - --storage.tsdb.retention.time=7d
       - --web.enable-remote-write-receiver
       - --web.enable-lifecycle
+      # 반납 전에 지표를 스냅샷으로 떠서 내려받는다(infra/deploy/backup.sh). ACG가 VPC 안에서만 받는 포트다
+      - --web.enable-admin-api
     volumes:
       # targets/의 수집 대상 파일은 deploy.sh가 APP_SERVERS에 맞춰 쓴다. 파일이 바뀌면 다시 띄우지 않아도 반영된다.
       - ./prometheus:/etc/prometheus:ro

@@ -12,6 +12,8 @@
 | `rehearsal/check-monitoring.py` | 지표·로그 수집과 Grafana 대시보드 질의를 확인한다(로컬 예행과 서버 공용) |
 | `check-monitoring.sh` | 위 확인을 edge-1에 올려 서버에서 돌린다 |
 | `use-tailscale-ip.sh` | WSL에서 edge-1의 `HostName`을 Tailscale IP로 바꾼다(MagicDNS가 풀리지 않을 때) |
+| `backup.sh [이름]` | 지표 스냅샷, Grafana 주석, 부하 결과, 서버 상태를 `backup/`으로 내려받는다(`LOGS=true`면 로그까지) |
+| `replay.sh <백업 폴더>` | 서버를 반납한 뒤 백업으로 Prometheus와 Grafana를 PC에서 다시 띄운다 |
 
 | 역할 | 서버 | 띄우는 것 |
 |---|---|---|
@@ -141,7 +143,32 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
   docker save ghcr.io/minjae5024/webtoon-backend-lab/app:latest | ssh app-1 docker load
   ```
 
-## 5. 로컬 예행
+## 5. 백업과 반납 뒤 보기
+
+본 가동 동안 매일 끝에, 그리고 반납 직전에 백업한다. 서버를 반납하면 지표와 로그가 함께 사라지기 때문이다.
+
+```bash
+infra/deploy/backup.sh day1
+```
+
+```bash
+LOGS=true infra/deploy/backup.sh final
+```
+
+- Prometheus 스냅샷은 관리 API(`--web.enable-admin-api`)로 뜬다. 이 포트(9090)는 ACG가 VPC 안에서만 받는다.
+- `backup/`은 git에서 빠져 있다. 크다(지표만 수백 MB 예상).
+
+반납한 뒤 그래프를 다시 그릴 때는 백업 폴더로 Prometheus와 Grafana를 PC에서 띄운다. 서버와 같은 대시보드가 뜨고, 장애 주입 주석도 다시 찍힌다. 수집은 하지 않는다.
+
+```bash
+infra/deploy/replay.sh backup/20261129-1100-final
+```
+
+```bash
+infra/deploy/replay.sh down
+```
+
+## 6. 로컬 예행
 
 서버를 만들기 전에 이 디렉터리의 스크립트를 로컬 Docker(Linux)에서 그대로 돌려 본다. 비용이 들지 않는다.
 

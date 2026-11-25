@@ -30,3 +30,6 @@ infra/deploy/rehearsal/.work/
 
 # 부하 시나리오의 대상 ID (run.sh ids가 만든다)
 loadtest/data/
+
+# 본 가동 백업 (infra/deploy/backup.sh). 지표 스냅샷이라 크다
+backup/
