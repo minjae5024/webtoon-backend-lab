@@ -1,0 +1,9 @@
+networks:
+  serialnet: { external: true }
+services:
+  kafka:
+    ports: !reset []
+    networks: { serialnet: { ipv4_address: 10.10.1.51 } }
+    # 한 장비에 브로커 셋을 띄우므로 메모리를 줄인다
+    environment: { KAFKA_HEAP_OPTS: "-Xms384m -Xmx384m" }
+  kafka-exporter: { network_mode: "service:kafka", ports: !reset [] }

@@ -74,7 +74,7 @@ smoke)
   ;;
 down)
   # 작업 폴더의 Compose 파일이 지금 저장소와 다를 수 있으므로 파일 없이 프로젝트 이름으로 지운다
-  for role in agent edge app db-replica db-primary mid; do
+  for role in agent edge app db-replica db-primary mid kafka-1 kafka-2 kafka-3; do
     docker compose -p "$role" down -v --remove-orphans
   done
   docker rm -f rehearsal-registry >/dev/null 2>&1 || true

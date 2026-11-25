@@ -21,6 +21,7 @@
 | db-1, db-2 | 10.10.1.21, .22 | s2-g3 | s4-g3 | |
 | mid-1 | 10.10.1.31 | s2-g3 | s4-g3 | |
 | load-1 | 10.10.1.41 | s2-g3 | s4-g3 | ✓ |
+| kafka-1 ~ kafka-3 | 10.10.1.51 ~ .53 | s2-g3 | s2-g3 | `kafka_cluster = true`일 때만(실험 G1) |
 
 ## 준비
 
@@ -105,6 +106,7 @@ plan 결과의 `estimated_hourly_cost_krw`가 서버, 부팅 디스크, NAT Gate
 | `rehearsal` | 668.6원 | 200 GB |
 | `main` | 1,034.6원 | 200 GB |
 | `main` + `load_test = true` | 1,511.2원 | 260 GB |
+| 위 + `kafka_cluster = true` | 1,870.6원 | 350 GB |
 
 ```bash
 terraform apply
@@ -132,6 +134,18 @@ terraform apply -var load_test=true
 
 ```bash
 terraform apply -var load_test=false
+```
+
+## Kafka 브로커 3대 켜고 끄기 (실험 G1)
+
+브로커 장애 때 메시지를 잃는지 보는 실험에만 쓴다. 하루(12시간)만 켜면 약 4,300원이다. 켠 동안 `load_test`도 켜 둔 상태여야 계산이 위 표와 맞는다.
+
+```bash
+terraform apply -var load_test=true -var kafka_cluster=true
+```
+
+```bash
+terraform apply -var load_test=true -var kafka_cluster=false
 ```
 
 ## 반납

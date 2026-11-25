@@ -5,6 +5,7 @@ host=$1; shift
 case $host in
   mid-1) role=mid ;; db-1) role=db-primary ;; db-2) role=db-replica ;; app-1) role=app ;; edge-1) role=edge ;;
   load-1) role=loadtest ;;  # k6와 mysql 클라이언트를 --network host로 띄우므로 이 장비에서 그대로 돈다
+  kafka-1 | kafka-2 | kafka-3) role=kafka-cluster ;;  # 실험 G1. 세 대가 같은 역할이라 서버마다 따로 둔다
   *) echo "fake ssh: 예행에는 없는 호스트 $host" >&2; exit 255 ;;
 esac
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,6 +14,11 @@ if [[ $cmd == *"/opt/serial/agent"* ]]; then
   # 서버 공통 수집기(agent)는 edge-1에만 띄운다. 다른 서버로 보내는 파일은 읽고 버린다.
   [[ $host == edge-1 ]] || { cat > /dev/null; exit 0; }
   role=agent
+fi
+if [[ $role == kafka-cluster ]]; then
+  # 같은 역할 셋을 한 장비에 띄우므로 프로젝트 이름, 덮어쓰기 파일(고정 IP), 작업 폴더를 서버마다 나눈다
+  export COMPOSE_PROJECT_NAME=$host COMPOSE_FILE="docker-compose.yml:$here/override/$host.yml"
+  exec bash -c "${cmd//\/opt\/serial/$here/.work/$host}"
 fi
 export COMPOSE_FILE="docker-compose.yml:$here/override/$role.yml"
 exec bash -c "${cmd//\/opt\/serial/$here/.work/opt}"

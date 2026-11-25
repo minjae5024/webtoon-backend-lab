@@ -33,6 +33,11 @@ scrape_configs:
       - targets: ["10.10.1.31:9308"]
         labels: { host: mid-1 }
 
+  # 실험 G1의 Kafka 브로커 3대. 켰을 때만 deploy.sh edge가 대상을 쓰고, 꺼져 있으면 빈 목록이다
+  - job_name: kafka-cluster
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/kafka.yml]
+
   - job_name: postgres
     static_configs:
       - targets: ["10.10.1.31:9187"]

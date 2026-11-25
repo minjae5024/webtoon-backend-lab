@@ -23,6 +23,7 @@
 | `app` | app-1~3 (10.10.1.11~13) | 앱. app-1만 worker와 가짜 판별 서버를 맡는다 |
 | `edge` | edge-1 (10.10.0.11, 공인 IP) | nginx, Prometheus(9090), Loki(3100), Grafana(127.0.0.1:3000) |
 | `agent` | 모든 서버 | node-exporter(9100), Alloy(컨테이너 로그 → Loki) |
+| `kafka-cluster` | kafka-1 ~ 3 (10.10.1.51 ~ 53) | 실험 G1용 Kafka 브로커 3대(복제 3, min.insync 2). kafka-1에 kafka-exporter(9308). `servers.env`의 `KAFKA_CLUSTER=true`일 때 |
 
 저장소 서버에는 지표 수집기가 함께 뜬다: mysqld-exporter(9104), redis_exporter(9121 캐시, 9122 집계), kafka-exporter(9308), postgres-exporter(9187).
 

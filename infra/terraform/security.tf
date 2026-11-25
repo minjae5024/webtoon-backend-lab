@@ -15,6 +15,7 @@ locals {
     "5432"      = "postgresql"
     "6379-6380" = "redis cache and counter"
     "9092"      = "kafka"
+    "9093"      = "kafka controller (G1 cluster)"
     "9100-9400" = "prometheus exporters"
   }
 }

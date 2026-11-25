@@ -3,19 +3,23 @@ locals {
   # 사설 IP를 고정해 두면 서버용 Compose 설정에서 주소를 그대로 쓸 수 있다.
   # 서브넷의 .0~.5는 NCP가 예약하므로 .11부터 쓴다.
   servers = {
-    edge-1 = { subnet = "public", ip = "10.10.0.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false }
-    app-1  = { subnet = "private", ip = "10.10.1.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = false }
-    app-2  = { subnet = "private", ip = "10.10.1.12", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true }
-    app-3  = { subnet = "private", ip = "10.10.1.13", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true }
-    db-1   = { subnet = "private", ip = "10.10.1.21", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
-    db-2   = { subnet = "private", ip = "10.10.1.22", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
-    mid-1  = { subnet = "private", ip = "10.10.1.31", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false }
-    load-1 = { subnet = "private", ip = "10.10.1.41", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 20, load_test_only = true }
+    edge-1 = { subnet = "public", ip = "10.10.0.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = false }
+    app-1  = { subnet = "private", ip = "10.10.1.11", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = false, kafka_only = false }
+    app-2  = { subnet = "private", ip = "10.10.1.12", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true, kafka_only = false }
+    app-3  = { subnet = "private", ip = "10.10.1.13", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 20, load_test_only = true, kafka_only = false }
+    db-1   = { subnet = "private", ip = "10.10.1.21", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false, kafka_only = false }
+    db-2   = { subnet = "private", ip = "10.10.1.22", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false, kafka_only = false }
+    mid-1  = { subnet = "private", ip = "10.10.1.31", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false, kafka_only = false }
+    load-1 = { subnet = "private", ip = "10.10.1.41", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 20, load_test_only = true, kafka_only = false }
+    # 실험 G1: Kafka 브로커 3대. 하루만 켠다(kafka_cluster = true)
+    kafka-1 = { subnet = "private", ip = "10.10.1.51", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
+    kafka-2 = { subnet = "private", ip = "10.10.1.52", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
+    kafka-3 = { subnet = "private", ip = "10.10.1.53", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
   }
 
   active_servers = {
     for name, s in local.servers : name => s
-    if !s.load_test_only || var.load_test
+    if(!s.load_test_only || var.load_test) && (!s.kafka_only || var.kafka_cluster)
   }
 
   subnet_ids = {

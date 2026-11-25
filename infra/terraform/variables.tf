@@ -14,6 +14,12 @@ variable "load_test" {
   default     = false
 }
 
+variable "kafka_cluster" {
+  description = "실험 G1용 Kafka 브로커 3대(kafka-1 ~ kafka-3)를 함께 만든다"
+  type        = bool
+  default     = false
+}
+
 variable "admin_cidrs" {
   description = "edge-1에 SSH로 들어올 수 있는 주소 대역 (예: [\"203.0.113.10/32\"])"
   type        = list(string)

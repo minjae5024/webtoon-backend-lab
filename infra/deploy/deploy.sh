@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 서버에 역할별 Compose를 올리고 띄운다. 사용자 PC에서 실행한다.
 #
-#   infra/deploy/deploy.sh mid | db-primary | db-replica | app | edge | agent
+#   infra/deploy/deploy.sh mid | db-primary | db-replica | app | edge | agent | kafka-cluster
 #
 # ssh 접속은 terraform output -raw ssh_config로 만든 ~/.ssh/config의 호스트 이름(edge-1, app-1, db-1...)을 쓴다.
 # 처음 띄울 때 순서: mid → db-primary → db-replica → setup-replication.sh → app → load-data.sh → edge → agent
@@ -59,21 +59,25 @@ servers() {
     index=$((index + 1))
   done
   if [[ "${LOAD_SERVER:-false}" == true ]]; then echo "load-1 10.10.1.41"; fi
+  if [[ "${KAFKA_CLUSTER:-false}" == true ]]; then printf '%s\n' "kafka-1 10.10.1.51" "kafka-2 10.10.1.52" "kafka-3 10.10.1.53"; fi
 }
 
-# Prometheus file_sd 형식의 수집 대상: targets app | node
+# Prometheus file_sd 형식의 수집 대상: targets app | node | kafka. 대상이 없으면 빈 목록([])이다
 targets() {
-  local name ip
+  local name ip out=""
   while read -r name ip; do
     if [[ $1 == node ]]; then
-      printf -- '- targets: ["%s:9100"]\n  labels: { host: %s }\n' "$ip" "$name"
-    elif [[ $name == app-* ]]; then
-      printf -- '- targets: ["%s:8080"]\n  labels: { host: %s }\n' "$ip" "$name"
+      out+=$(printf -- '- targets: ["%s:9100"]\n  labels: { host: %s }' "$ip" "$name")$'\n'
+    elif [[ $1 == app && $name == app-* ]]; then
+      out+=$(printf -- '- targets: ["%s:8080"]\n  labels: { host: %s }' "$ip" "$name")$'\n'
+    elif [[ $1 == kafka && $name == kafka-1 ]]; then
+      out+=$(printf -- '- targets: ["%s:9308"]\n  labels: { host: %s }' "$ip" "$name")$'\n'
     fi
   done < <(servers)
+  printf '%s' "${out:-[]$'\n'}"
 }
 
-role=${1:?역할을 지정한다: mid | db-primary | db-replica | app | edge | agent}
+role=${1:?역할을 지정한다: mid | db-primary | db-replica | app | edge | agent | kafka-cluster}
 case "$role" in
   mid)
     push mid-1 mid "REDIS_CACHE_PASSWORD=$REDIS_CACHE_PASSWORD" "REDIS_COUNTER_PASSWORD=$REDIS_COUNTER_PASSWORD" \
@@ -157,10 +161,22 @@ case "$role" in
     push edge-1 edge "APP_UPSTREAMS=$upstreams" "ADMIN_ALLOW=$allow" "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD" \
       "PURCHASE_UPSTREAMS=$purchase" "NGINX_LB_METHOD=$lb" "NGINX_HTTP_EXTRA='$http'" \
       "NGINX_PUBLIC_EXTRA='$public'" "NGINX_ALL_EXTRA='$all'"
-    for kind in app node; do
+    for kind in app node kafka; do
       targets "$kind" | ssh edge-1 "mkdir -p /opt/serial/edge/prometheus/targets && cat > /opt/serial/edge/prometheus/targets/$kind.yml"
     done
     up edge-1 edge
+    ;;
+  kafka-cluster)
+    # 컨트롤러 셋 중 둘이 떠야 어느 브로커든 준비된다. 그래서 셋을 먼저 다 띄우고 나서 기다린다(--wait를 쓰지 않는다)
+    for index in 1 2 3; do
+      push "kafka-$index" kafka-cluster "NODE_ID=$index" "NODE_IP=10.10.1.5$index" \
+        "COMPOSE_PROFILES=$([[ $index == 1 ]] && echo exporter)"
+      ssh "kafka-$index" "cd /opt/serial/kafka-cluster && docker compose up -d --pull missing --remove-orphans kafka" < /dev/null
+    done
+    for index in 1 2 3; do
+      ssh "kafka-$index" "cd /opt/serial/kafka-cluster && docker compose up -d --wait" < /dev/null
+      echo "  kafka-$index"
+    done
     ;;
   agent)
     # 서버 지표와 로그 전송은 모든 서버에 띄운다. 서버를 늘리거나 줄인 뒤에는 edge와 함께 다시 실행한다.
