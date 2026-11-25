@@ -6,6 +6,10 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 |---|---|
 | `run.sh ids` | 대상 ID(작품, 무료·유료·인기 회차, 잔액이 넉넉한 회원, 다음 공개 회차)를 복제본에서 뽑아 `load-1`에 둔다 |
 | `run.sh <시나리오> [이름=값 ...]` | 시나리오를 돌리고 `results/`에 k6 요약(JSON)과 측정 조건(Markdown)을 남긴다 |
+| `run.sh start <시나리오> [이름=값 ...]` | 시나리오를 load-1에서 떼어 놓고 돌린다. PC를 꺼도 계속 돈다(밤새 도는 측정) |
+| `run.sh collect <testid>` | `start`로 띄운 시나리오가 끝나기를 기다려 결과를 가져온다. 중간에 끊겨도 다시 실행하면 된다 |
+| `run.sh running` | load-1에서 돌고 있는 시나리오 |
+| `run.sh schedule-publish [COUNT=100] [AT=...]` | 다음 정각(또는 `AT`)에 공개할 회차를 등록하고 `ids`를 다시 뽑는다. 22:00이 아닌 시각에 정시 공개를 재현한다 |
 | `run.sh verify-purchases` | 구매 측정 뒤 잔액과 원장이 맞는지 점검한다 |
 | `run.sh views-total` | 원본의 조회수 합계. 조회 측정 전후에 재서 반영률을 본다 |
 | `chaos.sh <주입> start\|stop` | 장애를 주입하고 되돌린다. 시각을 `results/chaos.log`와 Grafana 주석에 남긴다 |
@@ -34,10 +38,18 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `views-likes` | 2. 조회수·좋아요 | `RATE`(1000), `DURATION`(3m), `HOT_SHARE`(0.8) | `VIEW_COUNT_MODE` = direct, redis, memory |
 | `purchase` | 3. 유료 구매 | `MODE`=realistic·contention·duplicate, `BURST`(100), `RATE`, `DURATION` | `PURCHASE_LOCK` = none, pessimistic, optimistic, conditional |
 | `mixed` | 전체 기준 처리량, 장애 주입의 배경 부하 | `RATE`(500), `DURATION`(10m) | - |
+| `ramp` | 한계 지점(실험 A0, B1) | `START_RPS`(200), `STEP_RPS`(200), `STEPS`(10), `HOLD`(60초), `STOP_ON_FAIL`(true) | 앱 서버 수, `APP_ENV_*` |
 
 - `publish-spike`은 공개 1분 전부터 평소 부하를 흘리고, 공개 시각에 급증 부하를 넣는다. 공개 시각 5분 안쪽에서 시작한다. 더미 데이터의 공개 시각은 22:00(KST)다.
 - `publish-spike`의 `visibility`는 가상 사용자 하나가 공개 시각 전후로 0.2초마다 목록을 확인한다. 새 회차가 처음 보일 때까지 걸린 시간이 `publish_visible_delay_ms`다. 공개 구간 키는 정각 공개를 전제로 한다. 정각이 아닌 시각에 공개한 회차는 TTL(60초)만큼 늦게 보일 수 있다. 로컬 예행에서 실제로 55초가 걸렸다.
 - `purchase`의 `contention`은 `http.batch`로 한 지갑에 `BURST`건을 한꺼번에 보낸다. k6는 기본으로 호스트당 6건까지만 동시에 보내므로 `batchPerHost`를 `BURST`로 늘려 두었다.
+- `ramp`는 `mixed`와 같은 요청 구성을 계단처럼 올린다. 요청마다 단계 번호(`step`)를 붙여, 결과에 단계별 처리량·실패율·응답 시간 표가 따로 나온다. 누적 실패율 5% 또는 누적 p95 2초를 30초 넘게 넘으면 멈춘다.
+- 정시 공개를 22:00 말고도 재려면 `schedule-publish`로 다음 정각 회차를 등록한 뒤 `publish-spike`를 돌린다. 공개 구간 키와 사전 적재(매시 59분)는 어느 정각에나 동작한다.
+
+  ```bash
+  loadtest/run.sh schedule-publish COUNT=100
+  ```
+
 - 방식을 바꾸려면 `servers.env`를 고치고 앱만 다시 배포한다.
 
   ```bash
@@ -46,10 +58,12 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 
 ## 결과 기록
 
-- `results/<시각>-<시나리오>.md`에 다음을 적는다. 이 값을 `docs/problems/`의 표로 옮긴다.
-  - 조건: 시나리오 설정, 실행 시각, 앱 서버 수, 측정 방식
-  - k6 요약: 요청 수, 실패율, 응답 시간 분포, 검사별 통과 수
+- `results/<시각>-<시나리오>.md`에 다음을 적는다. 이 값을 `docs/problems/`와 `docs/experiments/`의 표로 옮긴다.
+  - 조건: 시나리오 설정, 실행 시각, 앱 서버 수, 측정 방식, 실험용 설정(`APP_ENV_*`)
+  - k6 요약: 요청 수, 실패율, 응답 시간 분포, 검사별 통과 수. `ramp`는 단계별 표가 붙는다
+  - 구간별 서버 지표(Prometheus): 서버별 CPU, 커넥션 풀 대기, MySQL 실행 중 스레드, JVM 힙, 디스크. `ramp`는 단계마다 한 줄이다
   - 그 구간의 Grafana 링크
+- 측정 조건은 시작할 때 `results/<testid>.meta`에 남긴다. `start`와 `collect` 사이에 `servers.env`를 바꿔도 결과에는 시작할 때의 값이 들어간다.
 - 서버 사양, 데이터 규모 같은 나머지 조건은 `NOTE=`로 남긴다. 커밋 해시도 함께 적는다.
 
   ```bash

@@ -33,6 +33,9 @@ print(f"- 시각: {iso(started)} ~ {iso(ended)} ({ended - started}초)")
 print(f"- 앱 서버: {len(app_servers)}대 ({', '.join(app_servers)})")
 print(f"- 방식: CACHE_STRATEGY={os.environ.get('CACHE_STRATEGY')}, PURCHASE_LOCK={os.environ.get('PURCHASE_LOCK')}, "
       f"VIEW_COUNT_MODE={os.environ.get('VIEW_COUNT_MODE')}")
+extra = sorted(f"{k[len('APP_ENV_'):]}={v}" for k, v in os.environ.items() if k.startswith("APP_ENV_"))
+if extra:
+    print(f"- 실험 설정: {', '.join(f'`{e}`' for e in extra)}")
 if os.environ.get("NOTE"):
     print(f"- 메모: {os.environ['NOTE']}")
 print(f"- Grafana: http://localhost:3000/d/serial-overview?from={started * 1000}&to={ended * 1000}\n")
@@ -58,6 +61,42 @@ def walk(group):
         yield from walk(child)
 
 
+# 시나리오가 따로 잰 지표(구매 결과, 새 회차가 보이기까지, 쓴 직후 읽기 등). 꼬리표가 붙은 값도 따로 적는다
+STANDARD = ("http_", "iteration", "vus", "data_", "checks", "group_duration", "dropped_iterations")
+custom = {k: v for k, v in metrics.items() if not k.startswith(STANDARD) and not k.startswith("publish_visible_delay_ms")}
+if custom:
+    print("\n## 시나리오 지표\n")
+    print("| 지표 | 값 |")
+    print("|---|---|")
+    for name, m in sorted(custom.items()):
+        if "p(95)" in m:
+            value = f"p50 {ms(m.get('med'))}, p95 {ms(m.get('p(95)'))}, p99 {ms(m.get('p(99)'))}, 최대 {ms(m.get('max'))}"
+        elif "rate" in m and "count" in m:
+            value = f"{m['count']:,} ({m['rate']:,.1f}/초)"
+        elif "passes" in m:
+            value = f"{m['value'] * 100:.2f}% (참 {m.get('passes', 0):,} / 거짓 {m.get('fails', 0):,})"
+        else:
+            value = ", ".join(f"{k} {v}" for k, v in m.items() if k != "thresholds")
+        print(f"| `{name}` | {value} |")
+
+# 단계별 결과 (ramp 시나리오). 기본값은 scenarios/ramp.js와 같아야 한다
+steps = sorted({int(k.split("step:")[1].rstrip("}")) for k in metrics if k.startswith("http_reqs{step:")})
+if steps:
+    opts = dict(kv.split("=", 1) for kv in args.split() if "=" in kv)
+    start, step, hold = int(opts.get("START_RPS", 200)), int(opts.get("STEP_RPS", 200)), int(opts.get("HOLD", 60))
+    print("\n## 단계별 결과\n")
+    print(f"단계마다 {hold}초 유지 구간만 셌다(오르는 구간 제외). 처리량은 요청 수 ÷ {hold}초다.\n")
+    print("| 단계 | 목표 (/초) | 처리량 (/초) | 실패율 | p50 | p95 | p99 |")
+    print("|---|---|---|---|---|---|---|")
+    for i in steps:
+        count = metrics.get(f"http_reqs{{step:{i}}}", {}).get("count", 0)
+        if not count:
+            continue
+        d = metrics.get(f"http_req_duration{{step:{i}}}", {})
+        f = metrics.get(f"http_req_failed{{step:{i}}}", {}).get("value", 0)
+        print(f"| {i} | {start + step * (i - 1):,} | {count / hold:,.1f} | {f * 100:.2f}% | {ms(d.get('med'))} "
+              f"| {ms(d.get('p(95)'))} | {ms(d.get('p(99)'))} |")
+
 checks_by_name = list(walk(summary.get("root_group", {})))
 if checks_by_name:
     print("\n## 검사별 결과\n")
@@ -65,4 +104,4 @@ if checks_by_name:
     print("|---|---|---|")
     for c in sorted(checks_by_name, key=lambda c: c["name"]):
         print(f"| {c['name']} | {c['passes']:,} | {c['fails']:,} |")
-print("\n경로별 수치와 서버 지표는 위 Grafana 구간에서 본다. 이 표는 k6가 잰 값을 그대로 옮긴 것이다.")
+print("\n위 표는 k6가 잰 값을 그대로 옮긴 것이다. 경로별 수치는 Grafana 구간에서 본다.")
