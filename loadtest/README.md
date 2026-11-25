@@ -13,6 +13,9 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `run.sh verify-purchases` | 구매 측정 뒤 잔액과 원장이 맞는지 점검한다 |
 | `run.sh views-total` | 원본의 조회수 합계. 조회 측정 전후에 재서 반영률을 본다 |
 | `chaos.sh <주입> start\|stop` | 장애를 주입하고 되돌린다. 시각을 `results/chaos.log`와 Grafana 주석에 남긴다 |
+| `sql.sh <db-1\|db-2> [--root] <파일> [이름=값 ...]` | 실험용 SQL(`sql/`)을 원본이나 복제본에서 실행한다. 인덱스, 스키마 변경, 버퍼 풀, 복제 스레드 실험 |
+| `repl-lag.sh <초> [간격 ms]` | 원본에 시각을 쓰고 복제본에서 읽어 복제 지연을 밀리초 단위로 잰다 |
+| `queue.sh <계획 파일>` | 설정 바꾸기, 배포, 시나리오를 계획 파일 순서대로 실행한다. 밤 자동 측정에 쓴다 |
 
 ## 준비
 
@@ -38,6 +41,7 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `views-likes` | 2. 조회수·좋아요 | `RATE`(1000), `DURATION`(3m), `HOT_SHARE`(0.8) | `VIEW_COUNT_MODE` = direct, redis, memory |
 | `purchase` | 3. 유료 구매 | `MODE`=realistic·contention·duplicate, `BURST`(100), `RATE`, `DURATION` | `PURCHASE_LOCK` = none, pessimistic, optimistic, conditional |
 | `mixed` | 전체 기준 처리량, 장애 주입의 배경 부하 | `RATE`(500), `DURATION`(10m) | - |
+| `write-read` | 쓴 직후 읽기(실험 C1). 구매 → 열람, 댓글 작성 → 목록 | `RATE`(40), `DURATION`(2m), `RETRY_MS`(20) | 쓰기 부하, 복제 적용 스레드 수 |
 | `ramp` | 한계 지점(실험 A0, B1) | `START_RPS`(200), `STEP_RPS`(200), `STEPS`(10), `HOLD`(60초), `STOP_ON_FAIL`(true) | 앱 서버 수, `APP_ENV_*` |
 
 - `publish-spike`은 공개 1분 전부터 평소 부하를 흘리고, 공개 시각에 급증 부하를 넣는다. 공개 시각 5분 안쪽에서 시작한다. 더미 데이터의 공개 시각은 22:00(KST)다.
@@ -87,6 +91,10 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `llm-delay` | 가짜 LLM 응답에 `LATENCY_MS`(5000) | 정상 |
 | `llm-fail` | 가짜 LLM이 `FAILURE_RATE`(1) 비율로 503 | 정상 |
 | `replica` | MySQL 복제본 중지 | 다시 띄움 |
+| `app-kill` | 앱 서버 하나(`APP`, 기본 2)를 SIGKILL. `APP=1`이면 worker | 다시 띄우고 healthcheck까지 기다림 |
+| `counter-kill` | 집계용 Redis를 SIGKILL(디스크에 못 쓴 것을 잃는다) | 다시 띄움 |
+| `counter-aof` | 집계용 Redis의 AOF 기록 끄기 | 다시 켜기 |
+| `slow-app` | 앱 서버 하나(`APP`, 기본 3)의 CPU를 `CPUS`(0.3)개로 묶기 | 풀기 |
 
 ```bash
 loadtest/chaos.sh cache-redis start
@@ -95,6 +103,22 @@ loadtest/chaos.sh cache-redis start
 ```bash
 loadtest/chaos.sh cache-redis stop
 ```
+
+## 밤 자동 측정
+
+사람이 없는 밤에 핵심 3개를 반복 측정한다. 한 시간에 A2 방식 하나, A3 방식 하나, A1 방식 하나를 돈다(A1은 `schedule-publish`로 매 정각 공개를 만든다). PC를 켜 두어야 한다.
+
+```bash
+python3 loadtest/plans/night.py --start 14 --hours 9 --peak 2000 > /tmp/night.txt
+```
+
+```bash
+loadtest/queue.sh /tmp/night.txt
+```
+
+- 계획 파일 명령: `set`, `unset`, `deploy`, `at HH:MM`(UTC), `sleep`, `run`, `chaos`. 자세한 것은 `queue.sh` 첫 부분에 있다.
+- 배포가 실패하면 큐를 멈춘다. 시나리오가 실패하면 다음 줄로 간다.
+- 진행은 `results/<시각>-queue.log`에 남는다. 마지막 줄들이 설정을 기본값으로 되돌린다.
 
 ## 로컬 예행에서 확인한 것 (2026-11-23)
 
