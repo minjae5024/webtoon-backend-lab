@@ -10,6 +10,7 @@
 #   llm-delay      가짜 LLM 응답에 LATENCY_MS(기본 5000)씩 걸리게 한다 / 정상으로
 #   llm-fail       가짜 LLM이 FAILURE_RATE(기본 1) 비율로 503을 돌려준다 / 정상으로
 #   replica        db-2의 MySQL 복제본을 멈춘다 / 다시 띄운다
+#   primary-kill   db-1의 MySQL 원본을 SIGKILL로 죽인다 / 다시 띄운다. 쓰기가 전부 실패한다(실험 D7)
 #   app-kill       앱 서버 하나(APP, 기본 2)를 SIGKILL로 죽인다 / 다시 띄운다. APP=1이면 worker가 죽는다
 #   counter-kill   집계용 Redis를 SIGKILL로 죽인다(디스크에 쓰지 못한 조회수를 잃는다) / 다시 띄운다
 #   counter-aof    집계용 Redis의 AOF 기록을 끈다 / 다시 켠다. counter-kill과 함께 써서 잃는 양을 비교한다
@@ -28,7 +29,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 set -a; . "${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}"; set +a
 
-injection=${1:?주입을 지정한다: cache-redis | counter-redis | consumers | push-delay | llm-delay | llm-fail | replica | app-kill | counter-kill | counter-aof | slow-app | net-delay | net-loss | net-drop | clock-skew | pause-app}
+injection=${1:?주입을 지정한다: cache-redis | counter-redis | consumers | push-delay | llm-delay | llm-fail | replica | primary-kill | app-kill | counter-kill | counter-aof | slow-app | net-delay | net-loss | net-drop | clock-skew | pause-app}
 action=${2:?start 또는 stop}
 [[ $action == start || $action == stop ]] || { echo "start 또는 stop" >&2; exit 1; }
 
@@ -70,6 +71,8 @@ case "$injection:$action" in
   llm-fail:stop) admin "/admin/fake-llm" ;;
   replica:start) compose db-2 db-replica stop mysql ;;
   replica:stop) compose db-2 db-replica start mysql ;;
+  primary-kill:start) compose db-1 db-primary kill -s SIGKILL mysql ;;
+  primary-kill:stop) compose db-1 db-primary up -d --wait mysql ;;
   app-kill:start) compose "app-${APP:-2}" app kill -s SIGKILL app ;;
   app-kill:stop) compose "app-${APP:-2}" app up -d --wait app ;;
   counter-kill:start) compose mid-1 mid kill -s SIGKILL redis-counter ;;

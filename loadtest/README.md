@@ -93,6 +93,7 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `llm-delay` | 가짜 LLM 응답에 `LATENCY_MS`(5000) | 정상 |
 | `llm-fail` | 가짜 LLM이 `FAILURE_RATE`(1) 비율로 503 | 정상 |
 | `replica` | MySQL 복제본 중지 | 다시 띄움 |
+| `primary-kill` | MySQL 원본을 SIGKILL(쓰기가 전부 실패한다) | 다시 띄우고 healthcheck까지 기다림 |
 | `app-kill` | 앱 서버 하나(`APP`, 기본 2)를 SIGKILL. `APP=1`이면 worker | 다시 띄우고 healthcheck까지 기다림 |
 | `counter-kill` | 집계용 Redis를 SIGKILL(디스크에 못 쓴 것을 잃는다) | 다시 띄움 |
 | `counter-aof` | 집계용 Redis의 AOF 기록 끄기 | 다시 켜기 |
