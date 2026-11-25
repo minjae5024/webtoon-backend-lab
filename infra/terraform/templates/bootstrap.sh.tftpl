@@ -24,6 +24,13 @@ for i in 1 2 3 4 5; do
 done
 DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2
 systemctl enable --now docker
+
+# Fault injection (loadtest/chaos.sh): tc netem for delay and loss. Cloud kernels may ship sch_netem
+# in the extra modules package. Failure here must not stop the bootstrap.
+DEBIAN_FRONTEND=noninteractive apt-get install -y iproute2 iptables || true
+modprobe sch_netem 2>/dev/null || {
+  DEBIAN_FRONTEND=noninteractive apt-get install -y "linux-modules-extra-$(uname -r)" && modprobe sch_netem
+} || echo "sch_netem not available: net-delay and net-loss will not work"
 %{ if tailscale_auth_key != "" ~}
 
 # Join the admin's Tailscale network so SSH works from networks that block outbound port 22.

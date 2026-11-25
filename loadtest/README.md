@@ -95,6 +95,11 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `counter-kill` | 집계용 Redis를 SIGKILL(디스크에 못 쓴 것을 잃는다) | 다시 띄움 |
 | `counter-aof` | 집계용 Redis의 AOF 기록 끄기 | 다시 켜기 |
 | `slow-app` | 앱 서버 하나(`APP`, 기본 3)의 CPU를 `CPUS`(0.3)개로 묶기 | 풀기 |
+| `net-delay` | 서버(`TARGET`, 기본 db-1)가 내보내는 패킷을 `DELAY`(100ms) 늦추기 | 되돌리기 |
+| `net-loss` | 서버(`TARGET`, 기본 db-1)가 내보내는 패킷을 `LOSS`(5%) 버리기 | 되돌리기 |
+| `net-drop` | 앱 서버들에서 `TARGET`(db-2)의 `PORT`(3306)로 가는 패킷을 응답 없이 버리기 | 규칙 지우기 |
+| `clock-skew` | 서버(`TARGET`, 기본 app-2)의 시계를 `SKEW`(3)초 앞당기고 시간 동기화 멈추기 | 되돌리고 동기화 켜기 |
+| `pause-app` | 앱 서버 하나(`APP`, 기본 2)의 컨테이너 얼리기(docker pause) | 녹이기 |
 
 ```bash
 loadtest/chaos.sh cache-redis start

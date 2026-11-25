@@ -19,6 +19,8 @@ const PEAK = Number(__ENV.PEAK_RPS || 2000);
 const BASE_RPS = Number(__ENV.BASE_RPS || 100);
 
 const visibleDelay = new Trend('publish_visible_delay_ms', true);
+// 공개 시각보다 먼저 보이면 그만큼(ms). 앱 서버 시계가 앞서 있을 때 생긴다(실험 M2). 정상이면 값이 없다
+const visibleEarly = new Trend('publish_visible_early_ms', true);
 
 export const options = {
   discardResponseBodies: true,
@@ -65,7 +67,9 @@ export function watch() {
   while (Date.now() < publishAt + 120_000) {
     const res = get(`/series/${target.seriesId}/episodes?size=1`, 'visibility', { keepBody: true });
     if (res.status === 200 && res.body.includes(`"id":${target.episodeId},`)) {
-      visibleDelay.add(Math.max(0, Date.now() - publishAt));
+      const delay = Date.now() - publishAt;
+      if (delay < 0) visibleEarly.add(-delay);
+      visibleDelay.add(Math.max(0, delay));
       return;
     }
     sleep(0.2);
