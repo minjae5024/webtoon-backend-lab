@@ -10,6 +10,9 @@
 #                                                # 다음 정각(또는 AT)에 공개할 회차를 등록하고 ids를 다시 뽑는다
 #   loadtest/run.sh verify-purchases             # 구매 측정 뒤 잔액·원장 정합성 점검
 #   loadtest/run.sh views-total                  # 원본의 조회수 합계. 조회 시나리오 전후에 재서 반영률을 본다
+#   loadtest/run.sh skip-notifications           # 알림 소비가 멈춘 동안 쌓인 공개 이벤트를 건너뛴다(알림 실험 전)
+#
+# edge-1의 실행기(infra/deploy/runner.sh)가 도는 동안에는 running, collect, views-total, verify-purchases만 PC에서 된다.
 #
 # 결과는 results/<시각>-<시나리오>.json(k6 요약)과 .md(측정 조건, 주요 수치, 구간별 서버 지표, Grafana 구간 링크)다.
 # k6 측정값은 edge-1의 Prometheus로도 보내므로 Grafana에서 서버 지표와 같은 시간축으로 본다.
@@ -31,7 +34,7 @@ sync() {
 
 mysql_on() {  # mysql_on <DB 주소> [mysql 옵션...] < SQL
   local host=$1; shift
-  ssh load-1 "docker run --rm -i --network host -e MYSQL_PWD='$DB_PASSWORD' mysql:8.4 mysql -h $host -userial $* serial"
+  ssh load-1 "docker run --rm -i --network host -e MYSQL_PWD='$DB_PASSWORD' mysql:8.4 mysql -h $host -userial --default-character-set=utf8mb4 $* serial"
 }
 
 # k6를 띄우는 docker run 명령. k6_run <testid> <작업 폴더> <스크립트> <docker run 옵션> [이름=값 ...]
@@ -72,7 +75,9 @@ report() {
 }
 
 scenarios=$(cd "$ROOT/loadtest/scenarios" && ls *.js | sed 's/\.js$//' | paste -sd'|' -)
-command=${1:?"시나리오나 명령을 지정한다: ids | start | collect | running | schedule-publish | verify-purchases | views-total | $scenarios"}
+command=${1:?"시나리오나 명령을 지정한다: ids | start | collect | running | schedule-publish | verify-purchases | views-total | skip-notifications | $scenarios"}
+. "$ROOT/infra/deploy/runner-guard.sh"
+case $command in running | collect | views-total | verify-purchases) ;; *) runner_guard ;; esac
 case $command in
 ids)
   sync
@@ -97,6 +102,20 @@ verify-purchases)
 views-total)
   # 집계용 Redis의 분 단위 버킷은 분이 끝난 뒤 배치가 반영한다. 시나리오가 끝나고 2분쯤 지나 잰다
   echo "SELECT SUM(view_count) FROM episode_stat" | mysql_on 10.10.1.21 -N -B
+  ;;
+skip-notifications)
+  # 정시 공개 재현(A1)은 시간마다 회차를 공개하고, 알림 소비를 끈 동안 그 공개 이벤트가 Kafka에 쌓인다.
+  # 알림 실험(D3, G5, M3, E2) 앞에서 그 적체를 건너뛰어(소비 그룹의 오프셋을 끝으로) 그 실험의 공개분만 재게 한다.
+  # 건너뛴 회차의 알림은 만들지 않는다. 소비자가 멈춰 있어야 한다(돌고 있으면 Kafka가 거절한다).
+  status=0
+  for group in notification-fanout notification-sender; do
+    out=$(ssh mid-1 "cd /opt/serial/mid && docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+      --bootstrap-server localhost:9092 --group $group --reset-offsets --to-latest --all-topics --execute" < /dev/null 2>&1)
+    echo "$out"
+    # 도구는 거절해도 0으로 끝난다(소비자가 돌고 있을 때 등)
+    grep -q '^Error' <<< "$out" && status=1
+  done
+  exit $status
   ;;
 running)
   ssh load-1 "docker ps --filter name=k6- --format '{{.Names}}  시작 {{.RunningFor}}  {{.Status}}'"

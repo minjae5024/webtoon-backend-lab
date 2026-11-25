@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 장애 주입. 사용자 PC에서 실행한다. (docs/design.md 11)
+# 장애 주입. 사용자 PC에서 실행한다. (docs/design.md 11) edge-1의 실행기가 도는 동안에는 막힌다(runner-guard.sh).
 #
 #   loadtest/chaos.sh <주입> start|stop
 #
@@ -28,6 +28,8 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 set -a; . "${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}"; set +a
+. "$ROOT/infra/deploy/runner-guard.sh"
+runner_guard
 
 injection=${1:?주입을 지정한다: cache-redis | counter-redis | consumers | push-delay | llm-delay | llm-fail | replica | primary-kill | app-kill | counter-kill | counter-aof | slow-app | net-delay | net-loss | net-drop | clock-skew | pause-app}
 action=${2:?start 또는 stop}
@@ -70,7 +72,8 @@ case "$injection:$action" in
   llm-fail:start) admin "/admin/fake-llm?failureRate=${FAILURE_RATE:-1}" ;;
   llm-fail:stop) admin "/admin/fake-llm" ;;
   replica:start) compose db-2 db-replica stop mysql ;;
-  replica:stop) compose db-2 db-replica start mysql ;;
+  # 다시 받을 수 있을 때까지(healthcheck) 기다린다. 바로 뒤에 복제본에 붙는 명령이 실패하지 않게
+  replica:stop) compose db-2 db-replica up -d --wait mysql ;;
   primary-kill:start) compose db-1 db-primary kill -s SIGKILL mysql ;;
   primary-kill:stop) compose db-1 db-primary up -d --wait mysql ;;
   app-kill:start) compose "app-${APP:-2}" app kill -s SIGKILL app ;;

@@ -4,6 +4,7 @@
 //   PUBLISH_AT  공개 시각(ISO). 기본은 ids.json의 다음 공개 시각(upcomingAt)
 //   PEAK_RPS    급증 때 초당 요청 수 (기본 2000)
 //   BASE_RPS    평소 초당 요청 수 (기본 100)
+//   MAX_WAIT_MIN 공개가 이보다 멀면(분) 기다리지 않고 실패한다 (기본 30)
 //
 // visibility 시나리오는 가상 사용자 하나가 공개 시각 전후로 0.2초마다 새 회차가 목록에 보이는지 확인한다.
 // 공개 시각부터 처음 보일 때까지 걸린 시간이 publish_visible_delay_ms다. TTL 캐시는 이 값이 TTL만큼 늘 수 있다.
@@ -15,6 +16,11 @@ import { ids, upcomingAt, pick, randomMember, get } from '../lib/common.js';
 const publishAt = Date.parse(__ENV.PUBLISH_AT || upcomingAt);
 const LEAD = 60;
 const startIn = Math.max(0, Math.floor((publishAt - Date.now()) / 1000) - LEAD);
+// 공개가 너무 멀면 시작하지 않는다. 재현 회차 등록이 실패하면 다음 공개가 22:00이 되어, 실행기의 큐가 몇 시간 묶인다
+const MAX_WAIT_MIN = Number(__ENV.MAX_WAIT_MIN || 30);
+if (startIn > MAX_WAIT_MIN * 60) {
+  throw new Error(`다음 공개(${new Date(publishAt).toISOString()})가 ${Math.round(startIn / 60)}분 뒤라 시작하지 않는다(MAX_WAIT_MIN=${MAX_WAIT_MIN})`);
+}
 const PEAK = Number(__ENV.PEAK_RPS || 2000);
 const BASE_RPS = Number(__ENV.BASE_RPS || 100);
 

@@ -71,6 +71,17 @@ jobs:
       # 가짜 프로바이더로 돌아가므로 NCP 자격 증명이 필요 없다.
       - run: terraform test
 
+  loadtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Shell syntax
+        run: for f in loadtest/*.sh infra/deploy/*.sh; do bash -n "$f"; done
+      - name: Runner plan and queue
+        run: python -m unittest discover -s loadtest/tests
   datagen:
     runs-on: ubuntu-latest
     steps:

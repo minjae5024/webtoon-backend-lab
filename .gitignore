@@ -1,6 +1,8 @@
 # 비밀 값
 .env
 infra/deploy/servers.env
+# loadtest/queue.sh가 reset에 쓰려고 남기는 사본
+infra/deploy/servers.env.base
 *.pem
 *.tfvars
 !*.tfvars.example

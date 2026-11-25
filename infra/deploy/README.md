@@ -139,6 +139,7 @@ ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python
 - 입구 실험 설정: `servers.env`의 `NGINX_LB`(분배 방식), `NGINX_MICROCACHE`(공개 GET 1초 캐시), `NGINX_RATE_LIMIT`(입구 전체 초당 한도), `PURCHASE_SERVERS`(구매 전용 서버)를 넣고 `deploy.sh edge`. 지우고 다시 배포하면 돌아온다.
 - 알림 소비: `NOTIFICATION_CONSUME=false`로 배포하면 app-1의 알림 소비자가 멈춘 채로 뜬다. 떠 있는 동안에는 `loadtest/chaos.sh consumers start|stop`으로 바꾼다.
 - 앱 서버 증설: Terraform `load_test = true`로 app-2, app-3, load-1을 만든 뒤 `APP_SERVERS="10.10.1.11 10.10.1.12 10.10.1.13"`, `LOAD_SERVER=true`로 고치고 `deploy.sh app`, `deploy.sh edge`, `deploy.sh agent`. edge를 다시 배포하면 nginx 업스트림과 Prometheus 수집 대상이 함께 바뀐다.
+- 실험 실행기: `runner.sh setup`으로 edge-1에 배포용 키와 저장소 사본을 두면, 계획을 edge-1이 돌린다(`runner.sh start|status|collect|stop|teardown`, `loadtest/README.md`). 도는 동안 PC의 `deploy.sh`는 멈춘다. 반납 전에 `runner.sh teardown`으로 키와 `servers.env` 사본을 지운다. ([ADR 0016](../../docs/adr/0016-실험-실행기를-edge-1에-둔다.md))
 - 특정 커밋으로 되돌리기: `APP_IMAGE`의 태그를 `latest` 대신 커밋 해시로 바꾸고 `deploy.sh app`.
 - Docker Hub가 `429 Too Many Requests`를 돌려줄 때: 사설 서버는 NAT Gateway의 IP 하나로 Docker Hub에 가므로 익명 요청 한도를 함께 쓴다. `deploy.sh`는 버전을 고정한 이미지를 서버에 없을 때만 받지만, 처음 띄울 때 걸리면 서버에서 `docker login`(무료 계정)을 한 뒤 다시 실행한다. Prometheus 계열 이미지는 quay.io에서 받는다.
 - GHCR 토큰이 없을 때: PC에서 이미지를 직접 옮긴다.
@@ -196,3 +197,10 @@ infra/deploy/rehearsal/run.sh down
   - Prometheus 수집 대상이 전부 up인지, Loki에 앱 로그가 들어오는지, Grafana 데이터 소스와 대시보드, 대시보드 질의가 오류 없이 실행되는지
 - 한 장비라 서버 지표·로그 수집기(agent)는 edge-1에만 띄운다. 이 장비의 모든 컨테이너 로그가 edge-1 이름으로 모인다.
 - 서버 사이의 네트워크 지연, ACG, NAT Gateway는 확인하지 못한다. 그것은 서버 예행에서 본다.
+- 실행기(`runner.sh`)도 예행에서 돈다. 가짜 ssh를 알아보고 키와 ssh 설정은 건너뛰며, `systemd-run` 대신 `nohup`으로 띄운다. `SERVERS_ENV`와 `PATH`를 예행 값으로 주고 실행한다.
+
+  ```bash
+  SERVERS_ENV=infra/deploy/rehearsal/.work/servers.env PATH=$PWD/infra/deploy/rehearsal/fakebin:$PATH infra/deploy/runner.sh setup
+  ```
+
+- 예행 데이터는 작품이 50개라 정각 재현 계획은 `auto.py --a1-count 40`으로 만든다.

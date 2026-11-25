@@ -4,7 +4,7 @@
 #   loadtest/sql.sh <db-1 | db-2> [--root] <파일> [이름=값 ...]
 #   loadtest/sql.sh db-1 - <<< "SELECT ..."      # 한두 줄은 표준 입력으로
 #
-# 이름=값은 SQL 앞에 SET @이름 = 값; 으로 들어간다(숫자가 아니면 따옴표로 감싼다). 전역 설정(SET GLOBAL)과 복제 제어는 --root로 실행한다.
+# 이름=값은 SQL 앞에 SET @이름 = 값; 으로 들어간다(숫자가 아니면 따옴표로 감싼다). 값에 빈칸을 넣지 않는다(시각은 2026-11-27T13:00:00). 전역 설정(SET GLOBAL)과 복제 제어는 --root로 실행한다.
 # 출력은 표 모양 그대로 화면과 results/<시각>-sql-<파일 이름>.txt에 남는다.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -33,6 +33,10 @@ mkdir -p "$(dirname "$out")"
     else printf "SET @%s = '%s';\n" "${kv%%=*}" "${kv#*=}"; fi
   done
   cat "$file"
+# 클라이언트 문자 집합을 정한다. 컨테이너에 로캘이 없어 기본이 latin1이 되고, SQL 속 한글이 두 번 인코딩되어
+# 앱이 쓴 한글과 맞지 않는다(a1-cleanup.sql의 제목 조건이 하나도 맞지 않았다)
 } | ssh load-1 "docker run --rm -i --network host -e MYSQL_PWD='$password' mysql:8.4 \
-    mysql -h $addr -u$user --table --comments -vvv serial" | tee "$out"
-echo "결과: $out"
+    mysql -h $addr -u$user --default-character-set=utf8mb4 --table --comments -vvv serial" | tee "$out" || status=$?
+# SQL_SAVE=false면 파일을 남기지 않는다(queue.sh의 poll이 끝날 때까지 되풀이하는 확인)
+if [[ ${SQL_SAVE:-true} == false ]]; then rm -f "$out"; else echo "결과: $out"; fi
+exit "${status:-0}"

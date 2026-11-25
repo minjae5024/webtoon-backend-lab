@@ -17,7 +17,9 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `repl-lag.sh <초> [간격 ms]` | 원본에 시각을 쓰고 복제본에서 읽어 복제 지연을 밀리초 단위로 잰다 |
 | `kafka-g1.sh <1\|all> [메시지 수] [초당] [죽이기 전 초]` | Kafka 브로커 3대에서 리더를 죽이며 acks별로 확인받은 메시지의 유실·중복과 끊긴 시간을 센다(실험 G1) |
 | `mysql-h1.sh [연결 수] [죽이기 전 초]` | 원본에 번호 붙은 행을 쓰다 원본을 죽이고, 커밋 성공을 받았는데 복제본에 없는 행을 센다(실험 H1). `sql/h1-semisync.sql`로 반동기 복제를 켜고 끈다 |
-| `queue.sh <계획 파일>` | 설정 바꾸기, 배포, 시나리오를 계획 파일 순서대로 실행한다. 밤 자동 측정에 쓴다 |
+| `run.sh skip-notifications` | 알림 소비가 멈춘 동안 쌓인 공개 이벤트를 건너뛴다. 알림 실험 앞에서 쓴다 |
+| `queue.sh <계획 파일>` | 설정 바꾸기, 배포, 시나리오, 장애 주입, SQL을 계획 순서대로 실행한다. 보통 edge-1의 실행기가 돌린다 |
+| `plans/auto.py` | 실행기 계획을 만든다. 정각 재현과 실험 묶음을 시간표에 채운다 |
 
 ## 준비
 
@@ -112,21 +114,47 @@ loadtest/chaos.sh cache-redis start
 loadtest/chaos.sh cache-redis stop
 ```
 
-## 밤 자동 측정
+## 실행기로 계속 돌리기
 
-사람이 없는 밤에 핵심 3개를 반복 측정한다. 한 시간에 A2 방식 하나, A3 방식 하나, A1 방식 하나를 돈다(A1은 `schedule-publish`로 매 정각 공개를 만든다). PC를 켜 두어야 한다.
+PC 대신 edge-1이 실험을 명령한다. 계획을 넘긴 뒤에는 PC를 꺼도 된다. 근거는 [ADR 0016](../docs/adr/0016-실험-실행기를-edge-1에-둔다.md), 본 가동 절차는 [runbook.md](../docs/experiments/runbook.md)에 있다.
 
-```bash
-python3 loadtest/plans/night.py --start 14 --hours 9 --peak 2000 > /tmp/night.txt
-```
+1. 서버를 배포한 뒤 한 번: edge-1에 배포용 키와 저장소 사본을 둔다.
 
-```bash
-loadtest/queue.sh /tmp/night.txt
-```
+   ```bash
+   infra/deploy/runner.sh setup
+   ```
 
-- 계획 파일 명령: `set`, `unset`, `deploy`, `at HH:MM`(UTC), `sleep`, `run`, `chaos`. 자세한 것은 `queue.sh` 첫 부분에 있다.
-- 배포가 실패하면 큐를 멈춘다. 시나리오가 실패하면 다음 줄로 간다.
-- 진행은 `results/<시각>-queue.log`에 남는다. 마지막 줄들이 설정을 기본값으로 되돌린다.
+2. 계획을 만든다. 시각은 KST, `--limit`은 A0의 한계 처리량이다. 시간표 요약이 화면에 나온다.
+
+   ```bash
+   python3 loadtest/plans/auto.py --start now --until "2026-11-28 13:30" --limit 2000 --a1-cycle none,ttl,lock,prewarm,edge --blocks "a3,a2,d1" --fill a2,a3 > /tmp/plan.txt
+   ```
+
+3. 돌리고, 보고, 가져온다.
+
+   ```bash
+   infra/deploy/runner.sh start /tmp/plan.txt
+   ```
+
+   ```bash
+   infra/deploy/runner.sh status
+   ```
+
+   ```bash
+   infra/deploy/runner.sh collect
+   ```
+
+4. 멈춘다. 끝내지 않은 장애 주입, 실험 SQL(F1 인덱스, H4 컬럼, H2 스레드), 바꾼 설정을 되돌린다.
+
+   ```bash
+   infra/deploy/runner.sh stop
+   ```
+
+- 실행기가 도는 동안 PC의 `deploy.sh`, `chaos.sh`, `run.sh`(조회용 명령 빼고)는 막힌다. `sql.sh`는 막지 않으니 조회만 한다.
+- 계획 파일 명령은 `queue.sh` 첫 부분에 있다. 묶음마다 `reset`(기본값, 끝내지 않은 주입 정리)으로 시작한다. 배포는 그 역할이 쓰는 설정이 그대로면 건너뛴다.
+- 정각 재현은 매시 40분에 준비해 정각에 공개한다. 12분보다 늦으면 그 묶음을 건너뛴다. 끝나면 재현 회차를 '오늘 공개' 목록에서 뺀다(`sql/a1-cleanup.sql`).
+- 알림 실험(D3, G2, G5, M3, E2)은 앞에서 쌓인 공개 이벤트를 건너뛴다(`run.sh skip-notifications`). 정각 재현이 남긴 이벤트가 그 실험의 공개분과 섞이지 않게 하기 위해서다.
+- 진행은 edge-1의 `results/<시각>-queue.log`에 남고, `collect`가 PC의 `results/runner/`로 가져온다.
 
 ## 로컬 예행에서 확인한 것 (2026-11-23)
 

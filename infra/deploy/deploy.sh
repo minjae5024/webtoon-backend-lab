@@ -12,6 +12,9 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ENV_FILE=${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}
 [[ -f "$ENV_FILE" ]] || { echo "servers.env가 없다. gen-secrets.sh를 먼저 실행한다" >&2; exit 1; }
 set -a; . "$ENV_FILE"; set +a
+# edge-1의 실행기가 계획을 돌리는 동안에는 PC에서 배포하지 않는다(실행기 자신은 SERIAL_RUNNER=1로 돈다)
+. "$ROOT/infra/deploy/runner-guard.sh"
+runner_guard
 # macOS의 tar(bsdtar)는 확장 속성을 ._파일명으로 함께 묶는다. 서버에 가면 MySQL 초기화 폴더의 ._*.sh가
 # 실행되고 nginx 템플릿 폴더의 ._*가 설정으로 렌더링되어 둘 다 뜨지 못한다. GNU tar는 이 변수를 무시한다.
 export COPYFILE_DISABLE=1
