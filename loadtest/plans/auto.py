@@ -35,6 +35,7 @@ p.add_argument("--limit", type=int, required=True, help="A0의 한계 처리량(
 p.add_argument("--a1", default="", help="정각 재현 방식을 이 순서로 한 번씩: none ttl lock prewarm edge skew")
 p.add_argument("--a1-cycle", default="", help="--a1을 다 쓴 뒤 되풀이할 방식")
 p.add_argument("--a1-every", type=int, default=1, help="정각 재현을 몇 시간마다 넣을지")
+p.add_argument("--b4-rate", type=int, default=0, help="B4의 부하(초당). 앱 1대 구성의 한계(B1의 1대 결과)의 2배를 넣는다. 없으면 B4를 넣지 못한다")
 p.add_argument("--a1-count", type=int, default=101, help="재현 회차 수. full 데이터의 금요일 22:00 공개가 101개다(예행의 작은 데이터는 작품이 50개)")
 p.add_argument("--real", default="", help="22:00 실제 공개의 방식을 날짜순으로: none prewarm notify -(재지 않음)")
 p.add_argument("--blocks", default="")
@@ -45,6 +46,11 @@ L = a.limit
 
 def r(share):
     return max(1, round(L * share))
+
+
+# ramp는 한계의 20%에서 시작해 8%씩 12단계, 한계의 108%까지 오른다. 한 대나 작은 풀처럼 한계가 낮은 구성은 더 일찍 멈춘다.
+# 범위를 한계에 맞추지 않으면(기본 200 ~ 2,400) 4,600건/초에서도 버티는 구성에서 한계에 닿지 않는다(본 가동 A0)
+RAMP = f"run ramp STEPS=12 START_RPS={max(1, round(L * .2))} STEP_RPS={max(1, round(L * .08))}"
 
 
 def kst(text, after=None):
@@ -96,10 +102,10 @@ def block(name):
         return 14, out
     if kind == "b1":
         servers = " ".join(APPS[:int(arg)])
-        return 17, pre() + [f'set APP_SERVERS="{servers}"', "deploy edge", f"note B1 앱 서버 {arg}대", "run ramp STEPS=12"]
+        return 17, pre() + [f'set APP_SERVERS="{servers}"', "deploy edge", f"note B1 앱 서버 {arg}대", RAMP]
     if kind == "b2":
         return 17, pre(("APP_ENV_DB_POOL_SIZE", arg), ("APP_ENV_DB_REPLICA_POOL_SIZE", arg)) + [
-            f"note B2 커넥션 풀 {arg}", "run ramp STEPS=12"]
+            f"note B2 커넥션 풀 {arg}", RAMP]
     if kind == "c1":
         return 16, pre() + [
             "note C1 기준, 쓰기 부하 없음", "bg lag 120", "run write-read", "wait",
@@ -187,11 +193,15 @@ def block(name):
             "sql db-1 --root h4-locks.sql", "wait", "sql db-1 h4-ddl.sql kind=cleanup", "collect"]
     if kind == "b3":
         settings = [("APP_ENV_SPRING_THREADS_VIRTUAL_ENABLED", "true")] if arg == "on" else []
-        return 17, pre(*settings) + [f"note B3 가상 스레드 {arg}", "run ramp STEPS=12"]
+        return 17, pre(*settings) + [f"note B3 가상 스레드 {arg}", RAMP]
     if kind == "b4":
-        settings = [("NGINX_RATE_LIMIT", L)] if arg == "on" else []
-        label = f"입구 제한 초당 {L}" if arg == "on" else "제한 없음"
-        return 9, pre(*settings) + [f"note B4 한계의 2배, {label}", f"run mixed RATE={r(2)} DURATION=3m", "sleep 60"]
+        # 3대의 한계를 2배로 넘기면 부하 발생기(load-1 한 대)가 먼저 한계에 닿는다. 앱 1대로 용량을 줄이고 그 한계의 2배를 넣는다
+        if not a.b4_rate:
+            raise SystemExit("b4에는 --b4-rate(앱 1대 한계의 2배)가 필요하다")
+        settings = [("APP_SERVERS", f'"{APPS[0]}"')] + ([("NGINX_RATE_LIMIT", a.b4_rate // 2)] if arg == "on" else [])
+        label = f"입구 제한 초당 {a.b4_rate // 2}" if arg == "on" else "제한 없음"
+        return 9, pre(*settings) + [f"note B4 앱 1대에 초당 {a.b4_rate}(그 한계의 2배), {label}",
+                                    f"run mixed RATE={a.b4_rate} DURATION=3m", "sleep 60"]
     if kind == "c2":
         return 12, pre() + [
             "run views-total", "note C2 조회 부하 중 worker(app-1) 강제 종료", "run start views-likes RATE=500 DURATION=4m",

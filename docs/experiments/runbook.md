@@ -76,7 +76,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 ```
 
 - 결과 `.md`의 단계별 표(목표, 처리량, 실패율, p50, p95, p99)와 단계별 서버 지표 표(서버별 CPU, 커넥션 풀 대기, MySQL 실행 중 스레드)를 보고에 붙인다.
-- 끝까지 멈추지 않았으면(2,400건/초에서도 버텼으면) `START_RPS=2400`으로 한 번 더 돌린다.
+- 끝까지 멈추지 않았으면 마지막 단계에서 다시 시작해 더 올린다. 2차는 `START_RPS=2400`, 그래도 버티면 3차는 `START_RPS=<2차 마지막 단계> STEP_RPS=400`이다. 1일차는 4,600건/초까지 버텨 3차를 했다(접근 로그를 줄이고 앱과 edge를 다시 배포한 뒤).
 - **한계 처리량**: 실패율 1% 미만이고 p95가 1초 미만인 마지막 단계의 처리량이다. 보고 첫 줄에 적는다.
 - load-1의 CPU가 80%를 넘었으면 발생기가 먼저 한계에 닿은 것이다. 그 사실을 보고한다.
 
@@ -115,7 +115,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
    ```bash
    python3 loadtest/plans/auto.py --start now --until "2026-11-28 13:30" --limit <한계 처리량> \
      --a1 none,ttl,lock,prewarm,edge,skew --a1-cycle none,ttl,lock,prewarm,edge --real none,prewarm \
-     --blocks "b1,a3,a2,d1,d2,d4,f1,c1,e2@2026-11-26T22:08,d3@2026-11-27T22:07,d5,d6,m1,g5,m3,e1,b2,h4,s1,g2,h2,b3,b4,c2,c3,m4" \
+     --blocks "b1,a3,a2,d1,d2,d4,f1,c1,e2@2026-11-26T22:08,d3@2026-11-27T22:07,d5,d6,m1,g5,m3,e1,b2,h4,s1,g2,h2,b3,c2,c3,m4" \
      --fill a2,a3 > loadtest/results/plan-1.txt
    ```
 
@@ -131,7 +131,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 
 사용자가 있을 때마다(하루에 한 번 이상) 아래를 한다.
 
-1. 상태를 본다. 시작한 묶음 수, 지금 묶음, 건너뛴 묶음, 실패한 줄, 끝내지 않은 주입이 나온다.
+1. 상태를 본다. 시작한 묶음 수, 지금 묶음, 건너뛴 묶음, 실패한 줄, 끝내지 않은 주입, 서버별 디스크 사용률이 나온다. 큐는 묶음을 시작할 때 edge-1, db-1, db-2, mid-1 중 하나라도 디스크가 90%를 넘으면 스스로 멈춘다.
 
    ```bash
    infra/deploy/runner.sh status
@@ -180,11 +180,12 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 
 ### 3-2. 계획 2 시작 (15:40)
 
-일 07:30에 스스로 끝난다. 계획 1에서 다시 재야 할 묶음(실패했거나 건너뛰었거나 값이 이상했던 것)이 있으면 `--blocks`에 넣는다. 없으면 `""`로 둔다.
+일 07:30에 스스로 끝난다. B4(과부하)는 이 계획에서 한다. 부하는 B1의 앱 1대 결과(그 한계 처리량)의 2배를 `--b4-rate`로 준다. 3대의 한계를 2배로 넘기면 부하 발생기(load-1)가 먼저 한계에 닿기 때문이다. 계획 1에서 다시 재야 할 묶음(실패했거나 건너뛰었거나 값이 이상했던 것)이 있으면 `--blocks`에 함께 넣는다.
 
 ```bash
 python3 loadtest/plans/auto.py --start now --until "2026-11-29 07:30" --limit <한계 처리량> \
-  --a1-cycle none,ttl,lock,prewarm,edge --real notify --blocks "<다시 잴 묶음>" --fill a2,a3 > loadtest/results/plan-2.txt
+  --a1-cycle none,ttl,lock,prewarm,edge --real notify --blocks "b4,<다시 잴 묶음>" --b4-rate <앱 1대 한계의 2배> \
+  --fill a2,a3 > loadtest/results/plan-2.txt
 ```
 
 ```bash
@@ -286,7 +287,7 @@ LOGS=true infra/deploy/backup.sh before-d7
 | `a2:<방식>` | `views-likes` 두 개, `views-total` 세 번 | 늘어난 조회수와 `/episodes/{id} 200` 통과 수(반영률), "조회수 기록과 유실", "조회수 일괄 반영 (5분 합계)", "InnoDB 행 락 대기와 교착 상태" |
 | `a3:<방식>` | `purchase` 세 모드, `verify-purchases` 세 번 | "구매 (차감 방식·결과별)", "구매 재시도 (원인별)", "InnoDB 행 락 대기와 교착 상태". `none`은 어긋난 건수가 결과다 |
 | `b1:<대수>`, `b2:<크기>`, `b3:<off\|on>` | `ramp` | 단계별 표, 단계별 서버 지표, 한계 처리량(A0과 비교) |
-| `b4:<off\|on>` | `mixed`(한계의 2배) | 실패율, 429 수, 통과한 요청의 p95. 제한이 있을 때 앱 서버 CPU |
+| `b4:<off\|on>` | `mixed`(앱 1대, 그 한계의 2배) | 실패율, 429 수, 통과한 요청의 p95, app-1 CPU. 제한은 앱 1대 한계에 건다 |
 | `c1`, `h2:<스레드>` | `write-read`, `repl-lag.csv` | 흐름별 `write_read_stale`, `write_read_visible_ms`, 복제 지연 분포(p50, p95, p99, 최대), "복제 지연" |
 | `c2` | `views-likes`, `views-total` 두 번 | 늘어난 조회수와 성공한 조회 수의 차이(빠졌는지, 두 번 더했는지) |
 | `c3:<aof\|noaof>` | `views-likes`, `views-total` 두 번 | 잃은 조회수. AOF 켬과 끔의 차이 |

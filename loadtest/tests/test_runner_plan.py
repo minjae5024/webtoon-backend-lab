@@ -19,7 +19,7 @@ KST = dt.timezone(dt.timedelta(hours=9))
 PLAN_1 = ["--start", "2026-11-26 12:10", "--until", "2026-11-28 13:30", "--limit", "2000",
           "--a1", "none,ttl,lock,prewarm,edge,skew", "--a1-cycle", "none,ttl,lock,prewarm,edge", "--real", "none,prewarm",
           "--blocks", "b1,a3,a2,d1,d2,d4,f1,c1,e2@2026-11-26T22:08,d3@2026-11-27T22:07,d5,d6,m1,g5,m3,e1,b2,h4,s1,g2,"
-                      "h2,b3,b4,c2,c3,m4", "--fill", "a2,a3"]
+                      "h2,b3,c2,c3,m4", "--fill", "a2,a3"]
 
 
 def generate(args):
@@ -61,7 +61,7 @@ class PlanTest(unittest.TestCase):
     def test_every_planned_experiment_has_a_place(self):
         self.assertNotIn("넣지 못한 묶음", self.summary)
         names = {name.split(":")[0] for _, name, _ in self.blocks}
-        for kind in ["a1", "a1-real", "a2", "a3", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "d1", "d2", "d3", "d4", "d5",
+        for kind in ["a1", "a1-real", "a2", "a3", "b1", "b2", "b3", "c1", "c2", "c3", "d1", "d2", "d3", "d4", "d5",
                      "d6", "e1", "e2", "f1", "g2", "g5", "h2", "h4", "m1", "m3", "m4", "s1"]:
             self.assertIn(kind, names)
 
@@ -119,6 +119,20 @@ class PlanTest(unittest.TestCase):
         self.assertIn("run publish-spike PEAK_RPS=2000", self.plan)
         self.assertIn("run start mixed RATE=1000 DURATION=8m", self.plan)  # 한계의 50%
         self.assertIn("run start mixed RATE=600 DURATION=8h", self.plan)  # E2, 30%
+
+    def test_ramps_follow_the_limit(self):
+        ramps = {l for l in self.plan.splitlines() if l.startswith("run ramp")}
+        self.assertEqual(ramps, {"run ramp STEPS=12 START_RPS=400 STEP_RPS=160"})  # 한계 2000의 20%, 8%씩
+
+    def test_b4_needs_a_rate_and_runs_on_one_app_server(self):
+        args = ["--start", "2026-11-28 15:40", "--until", "2026-11-28 17:00", "--limit", "2000", "--blocks", "b4"]
+        failed = subprocess.run(["python3", str(AUTO), *args], capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        plan, _ = generate(args + ["--b4-rate", "3000"])
+        on = [lines for _, name, lines in blocks(plan) if name == "b4:on"][0]
+        self.assertIn('set APP_SERVERS="10.10.1.11"', on)
+        self.assertIn("set NGINX_RATE_LIMIT=1500", on)
+        self.assertIn("run mixed RATE=3000 DURATION=3m", on)
 
     def test_a1_every_skips_hours(self):
         plan, _ = generate(["--start", "2026-11-26 12:10", "--until", "2026-11-26 18:00", "--limit", "100",

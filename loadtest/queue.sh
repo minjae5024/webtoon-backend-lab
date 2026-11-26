@@ -6,7 +6,7 @@
 #   loadtest/queue.sh --check <계획 파일>    # 실행하지 않고 명령만 확인한다
 #
 # 계획은 loadtest/plans/auto.py로 만든다. 한 줄에 한 명령이고, #부터 줄 끝은 주석이다.
-#   block <이름>                    실험 묶음의 시작. 로그와 Grafana 주석에 남는다
+#   block <이름>                    실험 묶음의 시작. 로그와 Grafana 주석에 남는다. 디스크가 90%를 넘은 서버가 있으면 큐를 멈춘다
 #   at <ISO UTC> [late <분>]        그 시각까지 기다린다. 이미 지났으면 바로 넘어간다. late를 주면 그보다 늦었을 때
 #                                   다음 at까지의 줄을 건너뛴다(정각 공개 재현처럼 늦으면 뜻이 없는 측정)
 #   at HH:MM                        다음 HH:MM(UTC)까지. 30분 안쪽으로 지났으면 바로 넘어간다(예전 형식)
@@ -170,6 +170,20 @@ reset_state() {
   done < <(cat "$PENDING")
 }
 
+# 묶음을 시작할 때마다 디스크를 본다. 사람 없이 며칠 도는 동안 로그나 binlog가 디스크를 채우면 모든 측정이 망가진다.
+# 한도(QUEUE_DISK_LIMIT, 기본 90%)를 넘긴 서버가 있으면 큐를 멈춘다. 되돌리기는 runner.sh stop이 한다
+disk_guard() {
+  local host use full=""
+  for host in edge-1 db-1 db-2 mid-1; do
+    use=$(ssh "$host" "df --output=pcent / | tail -1 | tr -dc 0-9" < /dev/null 2> /dev/null) || continue
+    (( use >= ${QUEUE_DISK_LIMIT:-90} )) && full+=" $host ${use}%"
+  done
+  if [[ -n $full ]]; then
+    say "  디스크가 ${QUEUE_DISK_LIMIT:-90}%를 넘었다:$full. 큐를 멈춘다"
+    exit 1
+  fi
+}
+
 last_testid=""
 do_cmd() {  # do_cmd <명령> <나머지>. 실패하면 0이 아닌 값을 돌려준다
   local cmd=$1 rest=$2 out status
@@ -250,7 +264,7 @@ while IFS= read -r line <&3 || [[ -n $line ]]; do
   $skipping && continue
   say "[$line_no] $cmd $rest"
   case $cmd in
-    block) annotate block "$rest"; say "=== 묶음 $rest ===" ;;
+    block) disk_guard; annotate block "$rest"; say "=== 묶음 $rest ===" ;;
     bg) read -r inner inner_rest <<< "$rest"; do_cmd "$inner" "$inner_rest" & ;;
     *) do_cmd "$cmd" "$rest" || say "  실패(종료 코드 $?). 다음으로 간다" ;;
   esac

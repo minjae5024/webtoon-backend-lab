@@ -121,7 +121,7 @@ ssh -N -L 3000:127.0.0.1:3000 edge-1
 ssh edge-1 "curl -s http://10.10.0.11:9090/api/v1/targets?state=active" | python3 -c "import json,sys; [print(t['health'], t['labels']['job'], t['labels'].get('host')) for t in json.load(sys.stdin)['data']['activeTargets']]"
 ```
 
-로그는 Grafana의 Explore에서 Loki를 고르고 `{role="app"} |= "ERROR"`처럼 찾는다. nginx 접근 로그의 `rid=`와 앱 로그 줄의 `[...]`가 같은 요청 식별자다.
+로그는 Grafana의 Explore에서 Loki를 고르고 `{role="app"} |= "ERROR"`처럼 찾는다. nginx 접근 로그의 `rid=`와 앱 로그 줄의 `[...]`가 같은 요청 식별자다. nginx 접근 로그는 오류(4xx, 5xx)와 0.5초 이상 걸린 요청만 남긴다. 정상 응답까지 남기면 본 가동의 요청 수(사흘에 1억 건 넘게)로 edge-1 디스크가 찬다. nginx와 앱의 컨테이너 로그는 100MB × 3개로 자른다.
 
 외부에서는 공개 경로(GET `/series`, `/series/{id}`, `/series/{id}/episodes`, `/updates/today`, `/rankings/realtime`, `/search/mood`, `/episodes/{id}/comments`)만 열리고, 나머지는 403이어야 한다. VPC 안과 `ADMIN_CIDRS`에서는 전부 열린다.
 

@@ -115,6 +115,12 @@ status)
     [ -s queue.pending ] && echo \"끝내지 않은 주입: \$(paste -sd, queue.pending)\"
     echo '--- 로그 끝 ---'
     grep -E '^[0-9]{4}-' \"\$log\" | tail -${LINES_TAIL:-15}" < /dev/null
+  # 디스크 사용률. 큐는 90%를 넘으면 멈춘다
+  disk=""
+  for host in edge-1 db-1 db-2 mid-1 load-1; do
+    disk+=" $host $(ssh "$host" "df --output=pcent / | tail -1 | tr -d ' '" < /dev/null 2> /dev/null || echo '?')"
+  done
+  echo "디스크:$disk"
   ;;
 collect)
   mkdir -p "$ROOT/loadtest/results/runner"

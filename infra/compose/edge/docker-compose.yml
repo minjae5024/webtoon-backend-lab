@@ -4,6 +4,12 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    # 컨테이너 로그의 크기 제한. Docker 기본(json-file)은 제한이 없어 오류가 쏟아지면 디스크를 채운다
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
     ports:
       - "80:80"
     environment:

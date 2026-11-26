@@ -23,13 +23,19 @@ map $http_x_request_id $request_id_out {
 }
 
 # 접근 로그는 표준 출력으로 나가 Alloy가 Loki로 보낸다. 앱 로그와 같은 요청 식별자, 앱 응답 시간을 함께 남긴다.
+# 정상 응답(2xx·3xx이면서 0.5초 미만)은 남기지 않는다. 본 가동은 사흘에 요청이 1억 건을 넘어, 전부 남기면
+# edge-1 디스크(컨테이너 로그와 Loki)를 채운다. 실험에서 보는 오류(502, 504, 429 등)와 느린 요청은 그대로 남는다.
+map "$status:$request_time" $loggable {
+    "~^[23]\d\d:0\.[0-4]" 0;
+    default 1;
+}
 log_format serial '$remote_addr "$request" $status $body_bytes_sent rt=$request_time '
                   'urt=$upstream_response_time ua=$upstream_addr rid=$request_id_out';
 
 server {
     listen 80 default_server;
     server_tokens off;
-    access_log /dev/stdout serial;
+    access_log /dev/stdout serial if=$loggable;
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";

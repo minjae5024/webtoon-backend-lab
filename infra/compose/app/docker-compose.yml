@@ -3,6 +3,12 @@ services:
   app:
     image: ${APP_IMAGE}
     restart: unless-stopped
+    # 컨테이너 로그의 크기 제한. Docker 기본(json-file)은 제한이 없어 오류가 쏟아지면 디스크를 채운다
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
     ports:
       - "8080:8080"
     # 실험용 설정(servers.env의 APP_ENV_*). deploy.sh가 쓴다. 아래 environment에 같은 이름이 있으면 그쪽이 이긴다
