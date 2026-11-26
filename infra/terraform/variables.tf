@@ -14,6 +14,17 @@ variable "load_test" {
   default     = false
 }
 
+variable "load_spec" {
+  description = "부하 발생기(load-1)의 사양. 비우면 servers.tf의 값(s4-g3). 바꾸면 Terraform이 load-1을 멈추고 사양을 바꾼 뒤 다시 켠다. 서버, 디스크, IP, 호스트 키는 그대로다"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.load_spec == null || contains(["s4-g3", "s8-g3"], coalesce(var.load_spec, "s4-g3"))
+    error_message = "load_spec은 s4-g3 또는 s8-g3이어야 한다(cost.tf에 요금이 있는 사양)."
+  }
+}
+
 variable "kafka_cluster" {
   description = "실험 G1용 Kafka 브로커 3대(kafka-1 ~ kafka-3)를 함께 만든다"
   type        = bool

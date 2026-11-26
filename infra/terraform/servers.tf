@@ -22,6 +22,13 @@ locals {
     if(!s.load_test_only || var.load_test) && (!s.kafka_only || var.kafka_cluster)
   }
 
+  # 서버별 사양. 본 가동 A0에서 load-1(s4-g3)이 7,400건/초에서 CPU 100%가 되어 서버의 한계를 잴 수 없었다.
+  # load_spec으로 발생기만 키운다
+  server_specs = {
+    for name, s in local.active_servers :
+    name => name == "load-1" && var.load_spec != null ? var.load_spec : s.spec[var.stage]
+  }
+
   subnet_ids = {
     public  = ncloud_subnet.public.id
     private = ncloud_subnet.private.id
@@ -99,7 +106,7 @@ resource "ncloud_server" "server" {
   name                    = "${var.name_prefix}-${each.key}"
   subnet_no               = local.subnet_ids[each.value.subnet]
   server_image_number     = local.server_image_number
-  server_spec_code        = each.value.spec[var.stage]
+  server_spec_code        = local.server_specs[each.key]
   base_block_storage_size = each.value.disk_gb
   login_key_name          = ncloud_login_key.main.key_name
   init_script_no          = each.key == "edge-1" && local.tailscale_enabled ? ncloud_init_script.edge[0].id : ncloud_init_script.bootstrap.id

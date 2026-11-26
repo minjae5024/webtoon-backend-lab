@@ -84,6 +84,31 @@ run "load_test_adds_app_and_load_generator" {
   }
 }
 
+run "load_spec_upsizes_only_the_load_generator" {
+  command = apply
+
+  variables {
+    stage     = "main"
+    load_test = true
+    load_spec = "s8-g3"
+  }
+
+  assert {
+    condition     = ncloud_server.server["load-1"].server_spec_code == "s8-g3"
+    error_message = "load_spec은 load-1의 사양을 바꿔야 한다"
+  }
+
+  assert {
+    condition     = alltrue([for name, s in ncloud_server.server : s.server_spec_code != "s8-g3" if name != "load-1"])
+    error_message = "load_spec은 load-1 말고는 바꾸면 안 된다"
+  }
+
+  assert {
+    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 474 + 115 * 4 + (30 + 20 * 3 + 50 * 3 + 20) * 0.16 + 56 + 5.6
+    error_message = "발생기를 키운 구성의 시간당 요금 계산이 틀렸다"
+  }
+}
+
 run "only_edge_is_reachable_from_internet" {
   command = apply
 
