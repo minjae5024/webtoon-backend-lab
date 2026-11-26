@@ -11,6 +11,7 @@
 #   loadtest/run.sh verify-purchases             # 구매 측정 뒤 잔액·원장 정합성 점검
 #   loadtest/run.sh views-total                  # 원본의 조회수 합계. 조회 시나리오 전후에 재서 반영률을 본다
 #   loadtest/run.sh skip-notifications           # 알림 소비가 멈춘 동안 쌓인 공개 이벤트를 건너뛴다(알림 실험 전)
+#   loadtest/run.sh stats <testid> [폴더]        # 결과의 구간별 서버 지표를 Prometheus에서 다시 뽑는다(실행기 결과는 results/runner)
 #
 # edge-1의 실행기(infra/deploy/runner.sh)가 도는 동안에는 running, collect, views-total, verify-purchases만 PC에서 된다.
 #
@@ -77,7 +78,7 @@ report() {
 scenarios=$(cd "$ROOT/loadtest/scenarios" && ls *.js | sed 's/\.js$//' | paste -sd'|' -)
 command=${1:?"시나리오나 명령을 지정한다: ids | start | collect | running | schedule-publish | verify-purchases | views-total | skip-notifications | $scenarios"}
 . "$ROOT/infra/deploy/runner-guard.sh"
-case $command in running | collect | views-total | verify-purchases) ;; *) runner_guard ;; esac
+case $command in running | collect | views-total | verify-purchases | stats) ;; *) runner_guard ;; esac
 case $command in
 ids)
   sync
@@ -102,6 +103,16 @@ verify-purchases)
 views-total)
   # 집계용 Redis의 분 단위 버킷은 분이 끝난 뒤 배치가 반영한다. 시나리오가 끝나고 2분쯤 지나 잰다
   echo "SELECT SUM(view_count) FROM episode_stat" | mysql_on 10.10.1.21 -N -B
+  ;;
+stats)
+  # 실행기가 남긴 결과(.meta)로 구간별 서버 지표를 다시 낸다. 끝난 시각은 Prometheus의 마지막 k6 표본으로 찾는다(0을 넘긴다)
+  testid=${2:?testid}
+  dir=${3:-$RESULTS/runner}
+  [[ -f "$dir/$testid.meta" ]] || dir=$RESULTS
+  [[ -f "$dir/$testid.meta" ]] || { echo "측정 조건 파일이 없다: $dir/$testid.meta" >&2; exit 1; }
+  # shellcheck disable=SC1090
+  . "$dir/$testid.meta"
+  python3 "$ROOT/loadtest/bin/server_stats.py" "$testid" "$started" 0 "$args"
   ;;
 skip-notifications)
   # 정시 공개 재현(A1)은 시간마다 회차를 공개하고, 알림 소비를 끈 동안 그 공개 이벤트가 Kafka에 쌓인다.
