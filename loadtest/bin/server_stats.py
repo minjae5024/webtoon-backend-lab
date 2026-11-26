@@ -26,20 +26,21 @@ def query(expr: str, at: int) -> list:
 
 def first_sample() -> int:
     """k6가 실제로 측정을 시작한 시각. 컨테이너를 띄우는 몇 초를 빼기 위해 Prometheus에서 찾는다."""
-    rows = query(f'min_over_time(timestamp(k6_vus{{testid="{testid}"}})[{ended - started + 60}s:1s])', ended)
+    rows = query(f'min(min_over_time(timestamp(k6_vus{{testid="{testid}"}})[{ended - started + 60}s:1s]))', ended)
     return int(float(rows[0]["value"][1])) if rows else started
 
 
 def last_request() -> int:
     """마지막 k6 표본의 시각. 끝난 시각을 모를 때(run.sh stats) 쓴다."""
     now = int(time.time())
-    rows = query(f'max_over_time(timestamp(k6_http_reqs_total{{testid="{testid}"}})[{now - started + 60}s:5s])', now)
+    rows = query(f'max(max_over_time(timestamp(k6_http_reqs_total{{testid="{testid}"}})[{now - started + 60}s:5s]))', now)
     return int(float(rows[0]["value"][1])) + 5 if rows else now
 
 
 def first_request() -> int:
     """첫 요청을 보낸 시각. 정시 공개 측정은 시작한 뒤 공개 1분 전까지 요청 없이 기다린다."""
-    rows = query(f'min_over_time(timestamp(k6_http_reqs_total{{testid="{testid}"}})[{ended - started + 60}s:1s])', ended)
+    # 시나리오와 경로마다 시리즈가 따로라 가장 이른 것을 고른다(집계하지 않으면 아무 시리즈 하나가 온다)
+    rows = query(f'min(min_over_time(timestamp(k6_http_reqs_total{{testid="{testid}"}})[{ended - started + 60}s:1s]))', ended)
     return int(float(rows[0]["value"][1])) if rows else 0
 
 
