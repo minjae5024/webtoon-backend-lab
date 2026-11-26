@@ -86,7 +86,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 
 1. `infra/terraform/terraform.tfvars`에 `load_spec = "s8-g3"`를 넣고 plan을 본다. 인증 키 등 환경 변수는 apply 때와 같은 파일에서 읽는다.
    - 변경이 **load-1의 `server_spec_code` 하나(`~ update in-place`)뿐**이어야 한다. edge-1이나 init script가 바뀌거나, 교체(`-/+`)가 있으면 apply하지 않고 보고한다.
-   - `estimated_hourly_cost_krw`가 1,748.2원이다. s8-g3의 요금(474원)은 공식 페이지에서 확인하지 못한 어림값이다. NCP 요금 페이지에서 s8-g3의 한국 리전 시간 요금을 확인해 사용자에게 함께 보여 드린다. 남은 시간(약 71시간)이면 늘어나는 금액은 어림 약 16,800원이다.
+   - `estimated_hourly_cost_krw`가 1,755.2원이다(s8-g3 481원, 2026-11-26 요금 페이지). 남은 시간(약 71시간)이면 약 17,300원이 는다.
    - 승인받고 apply. load-1을 멈추고 사양을 바꾼 뒤 다시 켠다. 서버, 디스크, IP, 호스트 키는 그대로다.
 2. 확인: `ssh load-1 nproc`가 8, `ssh load-1 docker ps`에 수집기(agent)가 떠 있다, `ssh edge-1 ssh load-1 true`(실행기 접속)가 된다.
 3. A0 4차. 앱은 11:50 배포 뒤 3차 부하를 받아 예열된 상태다. 기준을 넘으면 k6가 스스로 멈춘다.

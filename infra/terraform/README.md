@@ -128,7 +128,7 @@ ssh db-1 'tail -1 /var/log/serial-bootstrap.log'
 
 `terraform.tfvars`에서 `load_test`만 바꾸고 다시 적용한다. 상시 서버는 그대로 두고 app-2, app-3, load-1만 생기거나 사라진다.
 
-부하 발생기가 먼저 한계에 닿으면 `load_spec = "s8-g3"`로 load-1만 키운다. Terraform이 load-1을 멈추고 사양을 바꾼 뒤 다시 켠다(제자리 변경). 서버, 디스크, IP, 호스트 키는 그대로다. s8-g3의 시간 요금(474원)은 `cost.tf`의 어림값이라 apply 전에 요금 페이지에서 확인한다.
+부하 발생기가 먼저 한계에 닿으면 `load_spec = "s8-g3"`로 load-1만 키운다. Terraform이 load-1을 멈추고 사양을 바꾼 뒤 다시 켠다(제자리 변경). 서버, 디스크, IP, 호스트 키는 그대로다. s8-g3의 시간 요금은 481원이다(2026-11-26 요금 페이지).
 
 ```bash
 terraform apply -var load_test=true

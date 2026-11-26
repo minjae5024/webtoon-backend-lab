@@ -104,7 +104,7 @@ run "load_spec_upsizes_only_the_load_generator" {
   }
 
   assert {
-    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 474 + 115 * 4 + (30 + 20 * 3 + 50 * 3 + 20) * 0.16 + 56 + 5.6
+    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 481 + 115 * 4 + (30 + 20 * 3 + 50 * 3 + 20) * 0.16 + 56 + 5.6
     error_message = "발생기를 키운 구성의 시간당 요금 계산이 틀렸다"
   }
 }

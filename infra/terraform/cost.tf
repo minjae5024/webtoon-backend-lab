@@ -4,8 +4,8 @@ locals {
   hourly_price_krw = {
     "s2-g3" = 115
     "s4-g3" = 237
-    # 공식 요금 페이지에서 확인하지 못한 어림값(s2-g3 → s4-g3이 약 2배라 s4-g3의 2배로 잡았다). apply 전에 요금 페이지에서 확인한다
-    "s8-g3"     = 474
+    # 본 가동 1일차에 요금 페이지(SSD Server, 한국)에서 확인했다. 처음에는 s4-g3의 2배(474원)로 어림했다
+    "s8-g3"     = 481
     nat_gateway = 56
     public_ip   = 5.6
     ssd_per_gb  = 0.16
