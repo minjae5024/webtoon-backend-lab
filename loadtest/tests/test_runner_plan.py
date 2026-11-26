@@ -77,6 +77,11 @@ class PlanTest(unittest.TestCase):
         for _, name, lines in self.blocks:
             self.assertEqual(lines[0], "reset", name)
 
+    def test_blocks_wait_for_the_replica_first(self):
+        for _, name, lines in self.blocks:
+            if name != "끝":
+                self.assertEqual(lines[1], "poll 1800 30 sql db-2 --root replica-caught-up.sql", name)
+
     def test_app_is_warmed_after_every_block_deploy(self):
         for _, name, lines in self.blocks:
             if name == "끝":

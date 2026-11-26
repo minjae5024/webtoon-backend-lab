@@ -67,7 +67,9 @@ def kst(text, after=None):
 
 def pre(*settings, skip=False):
     """묶음의 시작: 기본값으로 되돌리고, (알림 실험이면 쌓인 공개 이벤트를 건너뛰고) 설정을 바꿔 배포한다."""
-    out = ["reset"]
+    # 복제본이 앞 묶음의 쓰기를 다 적용할 때까지 기다린다(최대 30분). 밀린 채로 시작하면 복제본에서 읽는 측정이
+    # 모두 낡은 데이터를 본다(본 가동 1일차 A0 4차 뒤 9분 넘게 밀렸다)
+    out = ["reset", "poll 1800 30 sql db-2 --root replica-caught-up.sql"]
     if skip:
         # 소비자가 돌고 있으면 Kafka가 오프셋 옮기기를 거절한다. 멈추고 옮긴다. 다음 reset이 기준값으로 되돌린다
         out += ["chaos consumers start", "sleep 5", "run skip-notifications"]

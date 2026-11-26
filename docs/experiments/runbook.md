@@ -98,6 +98,20 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 4. 한계 처리량은 1-2의 정의(실패율 1% 미만, p95 1초 미만인 마지막 단계)다. 그 값이 `--limit`이다. 그 단계에서 load-1 CPU가 80%를 넘었으면 함께 보고한다. 끝까지(11,500건/초) 버티면 `START_RPS=11500`으로 한 번 더 한다.
 5. load-1은 본 가동 끝까지 s8-g3로 둔다. 정각 재현(A1)이 한계 처리량만큼 급증을 넣기 때문이다.
 
+### 1-2c. 복제 지연 (1일차 A0 4차 뒤에 발견)
+
+A0 4차 뒤 복제본이 9분 넘게 밀렸다. 복제본이 트랜잭션마다 redo와 binlog를 fsync해(innodb_flush_log_at_trx_commit=1, sync_binlog=1) 초당 약 50건만 적용했다. 실행기는 묶음마다 시작 전에 복제가 따라잡을 때까지 최대 30분 기다린다(`replica-caught-up.sql`). 그래도 A2 direct처럼 쓰기가 많은 묶음 뒤에는 그 30분을 넘길 수 있다.
+
+복제본의 내구성을 늦출지는 사용자가 정한다. 늦추면 아래처럼 하고, 바꾸기 전과 후의 적용 속도(30초 동안 적용한 GTID 수)를 보고한다.
+
+```bash
+loadtest/sql.sh db-2 --root replica-durability.sql mode=relaxed
+```
+
+- `SET PERSIST`라 MySQL을 다시 띄워도 남는다. 원본(db-1)은 그대로 커밋마다 fsync한다.
+- 대가: 복제본 서버가 갑자기 죽으면 마지막 1초쯤의 적용분이 사라져 원본에서 다시 받는다.
+- 4-3(D7) 승격 전에 `mode=durable`로 되돌린다.
+
 ### 1-3. 처음 쓰는 주입 확인 (11:50 ~ 12:00)
 
 실행기가 사람 없이 쓸 주입이다. 서버에서 처음 쓰므로 한 번씩 확인한다. 하나라도 안 되면 그 실험을 계획에서 빼고(1-4의 `--blocks`에서 지운다) 보고한다.
@@ -253,6 +267,7 @@ LOGS=true infra/deploy/backup.sh before-d7
 
 ### 4-3. D7 원본 장애와 승격 (09:15 ~ 10:45)
 
+0. 복제본의 내구성을 늦춰 두었으면(1-2c) 먼저 되돌린다. 승격하면 원본이 되기 때문이다: `loadtest/sql.sh db-2 --root replica-durability.sql mode=durable`
 1. 배경 부하: `NOTE="D7" loadtest/run.sh start mixed RATE=<한계의 30%> DURATION=12m`
 2. 2분 뒤 원본을 죽인다. 시각이 `chaos.log`와 Grafana에 남는다
 
