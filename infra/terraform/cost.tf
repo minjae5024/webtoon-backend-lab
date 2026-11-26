@@ -13,7 +13,7 @@ locals {
 
   estimated_hourly_cost = (
     sum([for name, spec in local.server_specs : local.hourly_price_krw[spec]])
-    + sum([for s in values(local.active_servers) : s.disk_gb]) * local.hourly_price_krw.ssd_per_gb
+    + sum(values(local.server_disks)) * local.hourly_price_krw.ssd_per_gb
     + local.hourly_price_krw.nat_gateway
     + local.hourly_price_krw.public_ip
   )

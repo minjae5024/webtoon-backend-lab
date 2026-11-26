@@ -25,6 +25,12 @@ variable "load_spec" {
   }
 }
 
+variable "disk_gb" {
+  description = "서버별 부팅 디스크 크기(GB)를 servers.tf보다 키운다. 예: { db-1 = 1000, db-2 = 1000 }. SSD(CB1)의 기준 성능은 GB당 3 IOPS(최소 100)라 디스크를 키우면 IOPS가 는다. 줄일 수는 없다. 바꾸면 Terraform이 그 서버를 멈추고 디스크를 키운 뒤 다시 켠다"
+  type        = map(number)
+  default     = {}
+}
+
 variable "kafka_cluster" {
   description = "실험 G1용 Kafka 브로커 3대(kafka-1 ~ kafka-3)를 함께 만든다"
   type        = bool

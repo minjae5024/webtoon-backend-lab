@@ -112,6 +112,31 @@ loadtest/sql.sh db-2 --root replica-durability.sql mode=relaxed
 - 대가: 복제본 서버가 갑자기 죽으면 마지막 1초쯤의 적용분이 사라져 원본에서 다시 받는다.
 - 4-3(D7) 승격 전에 `mode=durable`로 되돌린다.
 
+### 1-2d. DB 디스크 키우기 (1일차 16:10에 발견)
+
+db-1의 부팅 디스크(SSD CB1 50GB)가 3,000 IOPS 버스트를 다 쓰고 기준 150 IOPS(GB당 3)에 묶였다(03:45:30Z부터). 그 뒤 쓰기가 있는 측정(B1, A3)이 모두 무너졌다. 디스크를 1,000GB로 키우면 기준이 3,000 IOPS가 되어 버스트 없이 유지된다. IOPS는 볼륨 크기로 정해지므로 파일 시스템을 늘리지 않아도 오른다.
+
+1. 실행기가 멈춰 있는지 본다(`runner.sh status`).
+2. `terraform.tfvars`에 `disk_gb = { db-1 = 1000, db-2 = 1000 }`(mid-1도 디스크가 묶였으면 함께)를 넣고 plan을 본다.
+   - 변경이 그 서버들의 `base_block_storage_size` 하나씩(`~ update in-place`)이어야 한다. 교체(`-/+`)나 다른 변경이 있으면 apply하지 않고 보고한다.
+   - `estimated_hourly_cost_krw`(db 두 대면 2,059.2원)와 남은 시간의 늘어나는 금액을 사용자에게 보여 드리고 승인받는다.
+3. apply. 그 서버를 멈추고 디스크를 키운 뒤 다시 켠다. 그동안 원본이 내려가 쓰기가 실패한다.
+4. 확인: `ssh db-1 lsblk /dev/vda`가 1000G, MySQL 컨테이너 healthy, 복제 실행 중이고 지연 0(`loadtest/sql.sh db-2 --root replica-caught-up.sql`), 앱 3대 UP.
+   - 파일 시스템은 필요하면 늘린다(공간용, IOPS와 무관): `ssh db-1 "growpart /dev/vda <파티션 번호> && resize2fs /dev/vda<파티션 번호>"`. 번호는 `lsblk`로 본다.
+5. MySQL을 다시 띄워 버퍼 풀이 비었다. 다시 채워졌는지 본다(`SHOW STATUS LIKE 'Innodb_buffer_pool_load_status'`가 completed). 그다음 3분 예열하고 그동안 db-1의 디스크 쓰기 지연과 사용률을 본다.
+
+   ```bash
+   NOTE="디스크 키운 뒤 예열" loadtest/run.sh mixed RATE=1750 DURATION=3m
+   ```
+
+6. A0 5차: 4차와 같은 조건으로 다시 잰다. 디스크가 한계가 아니어야 서버의 한계다.
+
+   ```bash
+   NOTE="A0 5차, db 디스크 1000GB, 커밋 $(git rev-parse --short HEAD)" loadtest/run.sh ramp STEPS=12 START_RPS=6000 STEP_RPS=500
+   ```
+
+7. 5차의 한계로 `--limit`을 정하고 계획 1을 다시 만든다(1-4). 정각 재현 `none`, `ttl`은 이미 했으므로 `--a1 lock,prewarm,edge,skew`로 시작한다.
+
 ### 1-3. 처음 쓰는 주입 확인 (11:50 ~ 12:00)
 
 실행기가 사람 없이 쓸 주입이다. 서버에서 처음 쓰므로 한 번씩 확인한다. 하나라도 안 되면 그 실험을 계획에서 빼고(1-4의 `--blocks`에서 지운다) 보고한다.

@@ -29,6 +29,12 @@ locals {
     name => name == "load-1" && var.load_spec != null ? var.load_spec : s.spec[var.stage]
   }
 
+  # 서버별 부팅 디스크. 본 가동 1일차에 db-1(50GB)이 3,000 IOPS 버스트를 다 쓰고 기준 150 IOPS에 묶여
+  # 쓰기가 있는 측정이 모두 무너졌다. disk_gb로 디스크를 키워 기준 IOPS를 올린다
+  server_disks = {
+    for name, s in local.active_servers : name => lookup(var.disk_gb, name, s.disk_gb)
+  }
+
   subnet_ids = {
     public  = ncloud_subnet.public.id
     private = ncloud_subnet.private.id
@@ -107,7 +113,7 @@ resource "ncloud_server" "server" {
   subnet_no               = local.subnet_ids[each.value.subnet]
   server_image_number     = local.server_image_number
   server_spec_code        = local.server_specs[each.key]
-  base_block_storage_size = each.value.disk_gb
+  base_block_storage_size = local.server_disks[each.key]
   login_key_name          = ncloud_login_key.main.key_name
   init_script_no          = each.key == "edge-1" && local.tailscale_enabled ? ncloud_init_script.edge[0].id : ncloud_init_script.bootstrap.id
 

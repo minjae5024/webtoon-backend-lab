@@ -130,6 +130,8 @@ ssh db-1 'tail -1 /var/log/serial-bootstrap.log'
 
 부하 발생기가 먼저 한계에 닿으면 `load_spec = "s8-g3"`로 load-1만 키운다. Terraform이 load-1을 멈추고 사양을 바꾼 뒤 다시 켠다(제자리 변경). 서버, 디스크, IP, 호스트 키는 그대로다. s8-g3의 시간 요금은 481원이다(2026-11-26 요금 페이지).
 
+디스크가 IOPS에 묶이면 `disk_gb = { db-1 = 1000 }`처럼 그 서버의 부팅 디스크를 키운다. SSD(CB1)는 GB당 3 IOPS(최소 100, 최대 16,000)이고 1,000GB 미만은 3,000 IOPS 버스트가 있다. 50GB는 기준 150 IOPS라 버스트를 다 쓰면 그 아래로 묶인다. Terraform이 서버를 멈추고 디스크를 키운 뒤 다시 켠다(제자리 변경, 프로바이더 4.0.6부터). 줄일 수는 없다.
+
 ```bash
 terraform apply -var load_test=true
 ```

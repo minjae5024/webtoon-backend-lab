@@ -109,6 +109,31 @@ run "load_spec_upsizes_only_the_load_generator" {
   }
 }
 
+run "disk_gb_enlarges_only_the_named_servers" {
+  command = apply
+
+  variables {
+    stage     = "main"
+    load_test = true
+    load_spec = "s8-g3"
+    disk_gb   = { db-1 = 1000, db-2 = 1000 }
+  }
+
+  assert {
+    condition = (
+      ncloud_server.server["db-1"].base_block_storage_size == 1000
+      && ncloud_server.server["db-2"].base_block_storage_size == 1000
+      && ncloud_server.server["mid-1"].base_block_storage_size == 50
+    )
+    error_message = "disk_gb는 이름을 준 서버의 디스크만 키워야 한다"
+  }
+
+  assert {
+    condition     = output.estimated_hourly_cost_krw == 237 * 3 + 481 + 115 * 4 + (30 + 20 * 3 + 1000 * 2 + 50 + 20) * 0.16 + 56 + 5.6
+    error_message = "디스크를 키운 구성의 시간당 요금 계산이 틀렸다"
+  }
+}
+
 run "only_edge_is_reachable_from_internet" {
   command = apply
 
