@@ -77,6 +77,13 @@ class PlanTest(unittest.TestCase):
         for _, name, lines in self.blocks:
             self.assertEqual(lines[0], "reset", name)
 
+    def test_app_is_warmed_after_every_block_deploy(self):
+        for _, name, lines in self.blocks:
+            if name == "끝":
+                continue
+            i = lines.index("deploy app")
+            self.assertEqual(lines[i + 2], "warmup mixed RATE=500 DURATION=90s", name)  # 한계 2000의 25%
+
     def test_reproductions_skip_the_real_publish_hour_and_clean_up(self):
         for at, name, lines in self.blocks:
             if not name.startswith("a1"):

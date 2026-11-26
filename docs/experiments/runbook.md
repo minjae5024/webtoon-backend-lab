@@ -114,7 +114,7 @@ NOTE="본 가동 1일차, app 3대, db·mid s4-g3, full, 커밋 $(git rev-parse 
 
    ```bash
    python3 loadtest/plans/auto.py --start now --until "2026-11-28 13:30" --limit <한계 처리량> \
-     --a1 none,ttl,lock,prewarm,edge,skew --a1-cycle none,ttl,lock,prewarm,edge --real none,prewarm \
+     --a1 none,ttl,lock,prewarm,edge,skew --a1-cycle none,ttl,lock,prewarm,edge --a1-every 2 --real none,prewarm \
      --blocks "b1,a3,a2,d1,d2,d4,f1,c1,e2@2026-11-26T22:08,d3@2026-11-27T22:07,d5,d6,m1,g5,m3,e1,b2,h4,s1,g2,h2,b3,c2,c3,m4" \
      --fill a2,a3 > loadtest/results/plan-1.txt
    ```

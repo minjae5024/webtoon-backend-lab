@@ -17,6 +17,7 @@
 #                                   건너뛴다(이름=값을 앞에 주면 건너뛰지 않는다). 실패하면 큐를 멈춘다
 #   run <run.sh 인자...>            loadtest/run.sh. 실패해도 다음 줄로 간다(k6 기준 초과도 실패로 나온다)
 #   collect                         바로 앞의 run start로 띄운 시나리오가 끝나기를 기다려 결과를 가져온다
+#   warmup <run.sh 인자...>         앱을 다시 배포한 뒤라면 그 시나리오로 예열한다. 배포를 건너뛰었으면 하지 않는다
 #   chaos [이름=값 ...] <주입> start|stop
 #   sql <db-1|db-2> [--root] <파일> [이름=값 ...]
 #   lag <초>                        loadtest/repl-lag.sh
@@ -40,7 +41,7 @@ mkdir -p "$RESULTS"
 
 check_line() {  # check_line <명령> <나머지>: 아는 명령인지만 본다
   case $1 in
-    block | at | reset | set | unset | note | deploy | run | collect | chaos | sql | lag | wait | sleep) return 0 ;;
+    block | at | reset | set | unset | note | deploy | run | collect | chaos | sql | lag | wait | sleep | warmup) return 0 ;;
     poll | bg) local cmd rest; read -r _ _ cmd rest <<< "$2"; [[ $1 == bg ]] && read -r cmd rest <<< "$2"
       [[ $cmd == sql || $cmd == run || $cmd == chaos || $cmd == lag ]] ;;
     *) return 1 ;;
@@ -185,6 +186,9 @@ disk_guard() {
 }
 
 last_testid=""
+# 앱을 다시 배포했는지. 막 뜬 JVM은 JIT 컴파일 전이라 높은 부하에서 실패한다(본 가동 A0 3차: 배포 1분 뒤
+# 4,600건/초에서 실패 3.13%, p99 8초). 예열(warmup)은 이것이 1일 때만 한다
+app_fresh=0
 do_cmd() {  # do_cmd <명령> <나머지>. 실패하면 0이 아닌 값을 돌려준다
   local cmd=$1 rest=$2 out status
   case $cmd in
@@ -203,6 +207,10 @@ do_cmd() {  # do_cmd <명령> <나머지>. 실패하면 0이 아닌 값을 돌�
         return $status
       fi
       "$ROOT/loadtest/run.sh" $rest >> "$OUT" 2>&1 ;;
+    warmup)
+      if (( app_fresh == 0 )); then say "  앱을 다시 배포하지 않아 건너뛴다"; return 0; fi
+      app_fresh=0
+      NOTE="예열(배포 직후), 실행기, 커밋 $revision" "$ROOT/loadtest/run.sh" $rest >> "$OUT" 2>&1 ;;
     collect)
       [[ -n $last_testid ]] || { say "  가져올 시나리오가 없다"; return 1; }
       # 8시간 기다리는 동안 ssh가 끊길 수 있다(종료 코드 255). 시나리오는 load-1에서 계속 도니 다시 기다린다
@@ -236,6 +244,7 @@ do_cmd() {  # do_cmd <명령> <나머지>. 실패하면 0이 아닌 값을 돌�
         exit 1
       fi
       deployed[$role]=$(role_hash "$role")
+      [[ $role == app ]] && app_fresh=1
       annotate deploy "deploy $rest 끝" ;;
     *) say "  모르는 명령: $cmd. 큐를 멈춘다"; exit 1 ;;
   esac

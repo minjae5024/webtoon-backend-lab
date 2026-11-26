@@ -72,7 +72,8 @@ def pre(*settings, skip=False):
         # 소비자가 돌고 있으면 Kafka가 오프셋 옮기기를 거절한다. 멈추고 옮긴다. 다음 reset이 기준값으로 되돌린다
         out += ["chaos consumers start", "sleep 5", "run skip-notifications"]
     out += [f"set {k}={v}" for k, v in settings]
-    return out + ["deploy app", "deploy edge"]
+    # 앱을 다시 배포했으면 측정 전에 90초 예열한다(배포를 건너뛰면 큐가 하지 않는다)
+    return out + ["deploy app", "deploy edge", f"warmup mixed RATE={r(.25)} DURATION=90s"]
 
 
 def background(note, minutes, rate=0.5):
@@ -87,8 +88,16 @@ def wait_notifications(at, limit):
     return [f"poll {limit} 20 sql db-1 notifications-done.sql at={at}", f"sql db-1 d3-notifications.sql at={at}"]
 
 
+WARM = 2  # 예열 90초와 그 앞뒤. 앱을 다시 배포하는 묶음이 대부분이라 모든 묶음에 더한다
+
+
 def block(name):
     """묶음 이름 → (분, 줄). 이름은 실험:조건이다."""
+    minutes, lines = block_lines(name)
+    return minutes + WARM, lines
+
+
+def block_lines(name):
     kind, _, arg = name.partition(":")
     if kind == "a2":
         return 13, pre(("VIEW_COUNT_MODE", arg)) + [
