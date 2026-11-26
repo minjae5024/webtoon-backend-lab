@@ -62,7 +62,7 @@ gantt
 
 ## 서버 구성
 
-본 가동에서 db·mid는 4코어 16GB, 나머지는 2코어 8GB다. app-2, app-3, load-1은 측정할 때만 만든다.
+본 가동에서 db-1, db-2, mid-1, load-1은 4코어 16GB(s4-g3), edge-1과 app-1 ~ 3은 2코어 8GB(s2-g3)다. 8대 모두 본 가동 내내 켠다.
 
 ```mermaid
 flowchart LR
