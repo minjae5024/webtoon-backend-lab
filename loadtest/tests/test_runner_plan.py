@@ -146,6 +146,12 @@ class PlanTest(unittest.TestCase):
         self.assertIn("set NGINX_RATE_LIMIT=1500", on)
         self.assertIn("run mixed RATE=3000 DURATION=3m", on)
 
+    def test_a1_peak_can_differ_from_the_limit(self):
+        plan, _ = generate(["--start", "2026-11-26 12:10", "--until", "2026-11-26 14:30", "--limit", "9000",
+                            "--a1-peak", "7000", "--a1-cycle", "prewarm", "--blocks", "d1"])
+        self.assertIn("run publish-spike PEAK_RPS=7000", plan)
+        self.assertIn("run start mixed RATE=4500 DURATION=8m", plan)  # 배경 부하는 --limit을 따른다
+
     def test_a1_every_skips_hours(self):
         plan, _ = generate(["--start", "2026-11-26 12:10", "--until", "2026-11-26 18:00", "--limit", "100",
                             "--a1-cycle", "prewarm", "--a1-every", "2"])

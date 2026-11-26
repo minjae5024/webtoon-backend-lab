@@ -4,6 +4,11 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    # nginx.conf의 worker_rlimit_nofile이 쓸 수 있게 컨테이너의 파일 디스크립터 상한도 올린다(기본 1,024)
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     # 컨테이너 로그의 크기 제한. Docker 기본(json-file)은 제한이 없어 오류가 쏟아지면 디스크를 채운다
     logging:
       driver: json-file
@@ -24,6 +29,7 @@ services:
       NGINX_PUBLIC_EXTRA: ${NGINX_PUBLIC_EXTRA:-}
       NGINX_ALL_EXTRA: ${NGINX_ALL_EXTRA:-}
     volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
 
   prometheus:

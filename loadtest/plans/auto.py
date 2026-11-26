@@ -35,6 +35,7 @@ p.add_argument("--limit", type=int, required=True, help="A0의 한계 처리량(
 p.add_argument("--a1", default="", help="정각 재현 방식을 이 순서로 한 번씩: none ttl lock prewarm edge skew")
 p.add_argument("--a1-cycle", default="", help="--a1을 다 쓴 뒤 되풀이할 방식")
 p.add_argument("--a1-every", type=int, default=1, help="정각 재현을 몇 시간마다 넣을지")
+p.add_argument("--a1-peak", type=int, default=0, help="정시 공개 급증의 PEAK_RPS. 비우면 --limit. 한계를 다시 재도 A1은 앞선 측정과 같은 값으로 맞춘다")
 p.add_argument("--b4-rate", type=int, default=0, help="B4의 부하(초당). 앱 1대 구성의 한계(B1의 1대 결과)의 2배를 넣는다. 없으면 B4를 넣지 못한다")
 p.add_argument("--a1-count", type=int, default=101, help="재현 회차 수. full 데이터의 금요일 22:00 공개가 101개다(예행의 작은 데이터는 작품이 50개)")
 p.add_argument("--real", default="", help="22:00 실제 공개의 방식을 날짜순으로: none prewarm notify -(재지 않음)")
@@ -253,7 +254,7 @@ def a1(method, real_date=None):
     out = pre(*settings, skip=real_date is not None)
     out += ["chaos TARGET=app-2 SKEW=3 clock-skew start"] if method == "skew" else []
     out += ["run ids"] if real_date else [f"run schedule-publish COUNT={a.a1_count}"]
-    out += [f"note A1 {'실제 공개' if real_date else '정각 재현'}, {label}", f"run publish-spike PEAK_RPS={L}"]
+    out += [f"note A1 {'실제 공개' if real_date else '정각 재현'}, {label}", f"run publish-spike PEAK_RPS={a.a1_peak or L}"]
     out += ["chaos TARGET=app-2 SKEW=3 clock-skew stop"] if method == "skew" else []
     # 재현 회차를 '오늘 공개' 목록에서 뺀다. 목록은 그날 공개분을 500개까지 돌려주므로, 두지 않으면 재현할 때마다 커진다
     out += [] if real_date else ["sql db-1 a1-cleanup.sql"]

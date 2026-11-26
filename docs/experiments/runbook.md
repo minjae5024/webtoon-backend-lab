@@ -135,7 +135,8 @@ db-1의 부팅 디스크(SSD CB1 50GB)가 3,000 IOPS 버스트를 다 쓰고 기
    NOTE="A0 5차, db 디스크 1000GB, 커밋 $(git rev-parse --short HEAD)" loadtest/run.sh ramp STEPS=12 START_RPS=6000 STEP_RPS=500
    ```
 
-7. 5차의 한계로 `--limit`을 정하고 계획 1을 다시 만든다(1-4). 정각 재현 `none`, `ttl`은 이미 했으므로 `--a1 lock,prewarm,edge,skew`로 시작한다.
+7. 5차에서 입구(edge-1 nginx)의 연결 상한(연결 1,024, 디스크립터 1,024)에 걸렸다. 상한을 올리고(#57) `infra/deploy/deploy.sh edge` 뒤 6차를 같은 조건으로 잰다.
+8. 6차의 한계로 `--limit`을 정하고 계획 1을 다시 만든다(1-4). 정각 재현 `none`, `ttl`은 이미 했으므로 `--a1 lock,prewarm,edge,skew`로 시작하고, 앞선 재현과 같은 급증이 되도록 `--a1-peak 7000`을 준다.
 
 ### 1-3. 처음 쓰는 주입 확인 (11:50 ~ 12:00)
 
