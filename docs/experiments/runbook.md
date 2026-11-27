@@ -224,8 +224,25 @@ db-1의 부팅 디스크(SSD CB1 50GB)가 3,000 IOPS 버스트를 다 쓰고 기
 
 ### 3-1. G1 Kafka 3대 (13:30 ~ 15:30)
 
+0. 준비. PC 저장소를 pull한다(#61 G1·H1을 load-1 안에서 돌린다, #62 백업 확인). Windows 저장소를 먼저, 그다음 WSL 저장소를 pull한다. 그리고 PC 회선 속도를 잰다. 이 값으로 7번과 4일차의 백업 방식을 고른다(4일차의 "백업 방식").
+
+   ```bash
+   time (ssh edge-1 "head -c 52428800 /dev/urandom" < /dev/null > /dev/null)
+   ```
+
+   보고: 걸린 시간과 초당 MB, Tailscale이 직접 연결인지 중계(DERP)인지. IP와 기기 이름은 빼고 보고한다. 11/27 교육기관 네트워크에서는 중계, 초당 0.82MB였다.
+
+   백업과 G1이 처음 쓰는 이미지를 미리 받아 둔다. 서버가 NAT로 받으므로 PC 회선과 상관없다.
+
+   ```bash
+   ssh edge-1 docker pull -q busybox:1.36
+   ```
+
+   ```bash
+   ssh load-1 docker pull -q apache/kafka:4.0.0
+   ```
 1. 계획 1이 끝났는지 본다(13:30에 끝난다). 아직 돌면 `runner.sh stop`. 그다음 `collect`와 1-5의 보고를 한다.
-2. `terraform.tfvars`에 `kafka_cluster = true`를 넣고 plan을 보여 준다. 서버 3대가 늘고 시간당 1,870.6원이 된다. 승인받고 apply
+2. `terraform.tfvars`에 `kafka_cluster = true`를 넣고 plan을 보여 준다. 서버 3대가 늘고 시간당 약 2,418.6원(지금 2,059.2원 + 3대 359.4원)이 된다. 승인받고 apply
 3. `terraform output -raw ssh_config`로 `~/.ssh/config`를 다시 맞춘다(`use-tailscale-ip.sh`도 다시). kafka-1 ~ 3의 `bootstrap done`을 확인한다
 4. `servers.env`의 `KAFKA_CLUSTER=true` → `infra/deploy/deploy.sh kafka-cluster` → `deploy.sh edge` → `deploy.sh agent`
 5. 측정. 각각 두 번씩 한다
@@ -242,13 +259,25 @@ db-1의 부팅 디스크(SSD CB1 50GB)가 3,000 IOPS 버스트를 다 쓰고 기
 
 보고: acks별 확인받은 수, 유실, 중복, 확인이 끊긴 가장 긴 시간, 새 리더 확인까지의 시간(네 번 모두). 앱이 쓰는 mid-1의 Kafka는 건드리지 않는다.
 
+7. 시험 백업. 실행기가 쉬는 이때 한 번 받아 둔다. 일요일에 무슨 일이 생겨도 토요일까지의 자료가 남고, 백업에 걸리는 시간을 잰다. 6번의 `deploy.sh edge`가 Prometheus를 다시 띄울 수 있으므로 6번이 끝난 뒤에 한다. 부하 측정과 겹치지 않게 계획 2 전에 한다. 회선이 느려 계획 2가 15:40보다 늦어져도 된다(`--start now`). 0.82MB/s면 약 46분이다.
+
+   ```bash
+   time LOGS=true infra/deploy/backup.sh day3
+   ```
+
+   백업이 도는 동안 PC가 잠들지 않게 한다. 1로 끝나면 잘린 파일이 있다는 뜻이다. 알려 준 `STEPS=...` 명령으로 그 단계만 다시 받아 바꾼다.
+
+   보고: 걸린 시간, `prometheus.tar.gz`와 `loki.tar.gz`의 크기.
+
 ### 3-2. 계획 2 시작 (15:40)
 
 일 07:30에 스스로 끝난다. B4(과부하)는 이 계획에서 한다. 부하는 B1의 앱 1대 결과(그 한계 처리량)의 2배를 `--b4-rate`로 준다. 3대의 한계를 2배로 넘기면 부하 발생기(load-1)가 먼저 한계에 닿기 때문이다. 계획 1에서 다시 재야 할 묶음(실패했거나 건너뛰었거나 값이 이상했던 것)이 있으면 `--blocks`에 함께 넣는다.
 
+한계는 A0 6차의 10,000, B4 부하는 B1 앱 1대(3,414건/초)의 2배인 6,800이다. 정각 재현은 계획 1b와 같은 급증이 되도록 `--a1-peak 7000`을 준다. 빠뜨리면 급증이 한계(10,000)를 따라가 앞선 재현과 비교할 수 없다.
+
 ```bash
-python3 loadtest/plans/auto.py --start now --until "2026-11-29 07:30" --limit <한계 처리량> \
-  --a1-cycle none,ttl,lock,prewarm,edge --real notify --blocks "b4,<다시 잴 묶음>" --b4-rate <앱 1대 한계의 2배> \
+python3 loadtest/plans/auto.py --start now --until "2026-11-29 07:30" --limit 10000 --a1-peak 7000 \
+  --a1-cycle none,ttl,lock,prewarm,edge --real notify --blocks "b4,<다시 잴 묶음>" --b4-rate 6800 \
   --fill a2,a3 > loadtest/results/plan-2.txt
 ```
 
@@ -260,7 +289,17 @@ infra/deploy/runner.sh start loadtest/results/plan-2.txt
 
 ## 4일차, 일 11/29
 
-**11:00에는 무엇을 하고 있든 반납을 시작한다.** D7은 10:00까지 시작하지 못하면 하지 않는다.
+**11:00에는 무엇을 하고 있든 반납을 시작한다.** 회선이 느려 마지막 백업을 받는 중이면 끝나는 대로 시작하되 11:15를 넘기지 않는다. D7은 10:00까지 시작하지 못하면 하지 않는다.
+
+**백업 방식.** 시작할 때 3-1의 0번처럼 회선 속도를 잰다. 백업은 회선만 쓰고 edge-1의 CPU는 거의 쓰지 않는다(느린 회선에서는 압축이 거의 논다). 그래서 회선이 느리면 시간 칸을 따로 비우지 않고 edge-1을 쓰지 않는 일과 나란히 돌린다.
+
+- 직접 연결이고 초당 5MB 이상: 아래 순서대로 한다.
+- 그보다 느리면(11/27 교육기관 네트워크에서 0.82MB/s, `LOGS=true`면 약 1시간):
+  1. 4-1의 `before-d7`을 다른 창에서 시작하고 바로 4-2(H1)를 한다. H1은 edge-1을 쓰지 않는다.
+  2. 4-3(D7)은 `before-d7`과 H1이 모두 끝난 뒤 시작한다.
+  3. 4-4의 `final`은 `LOGS` 없이 받는다. 4-3의 4번(D7 부하 결과)을 받은 직후, 늦어도 10:30에 다른 창에서 시작하고 그동안 4-3의 5 ~ 6번을 한다.
+  4. 그러면 08:00 뒤의 로그는 백업에서 빠진다. D7 보고에 로그가 필요하면 teardown 전에 그 시간대만 Loki에서 뽑는다.
+- 백업이 도는 동안 PC가 잠들지 않게 한다.
 
 ### 4-1. 결과와 백업 (08:00 ~ 08:30)
 
@@ -336,8 +375,8 @@ LOGS=true infra/deploy/backup.sh before-d7
    infra/deploy/runner.sh teardown
    ```
 
-2. `LOGS=true infra/deploy/backup.sh final` (10:45)
-3. 백업 폴더가 PC에 있는지, `prometheus.tar.gz`의 크기가 0이 아닌지 본다
+2. `LOGS=true infra/deploy/backup.sh final` (10:45). 회선이 느리면 위의 "백업 방식"대로 `LOGS` 없이 더 일찍 시작한다
+3. `backup.sh`가 0으로 끝났는지 본다. 두 큰 파일은 `gzip -t`로 확인한다. 1로 끝났으면 잘린 파일이 있다는 뜻이다. 알려 준 `STEPS=...` 명령으로 그 단계만 다시 받아 바꾼다. 백업 폴더가 PC에 있는지도 본다
 4. 11:00: `terraform plan -destroy`를 보여 주고 승인받아 반납한다. 뒷정리는 [pc-session-runbook.md](../rehearsal/pc-session-runbook.md)의 10번과 같다
 5. 사용자에게 NCP 콘솔에서 서버, 스토리지, 공인 IP, NAT Gateway, 서버 이미지가 남지 않았는지 확인을 부탁한다
 6. 최종 보고: 반납 시각, state 0개, 콘솔 확인 결과, 백업 폴더 목록과 크기
