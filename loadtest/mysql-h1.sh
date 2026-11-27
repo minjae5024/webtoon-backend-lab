@@ -34,20 +34,36 @@ CREATE TABLE exp.h1 (id BIGINT PRIMARY KEY, written_at DATETIME(6) NOT NULL);
 SQL
 sleep 2
 
-# 연결 하나가 성공을 받을 때마다 번호를 찍는다. INSERT가 실패하면 클라이언트가 멈추므로 뒤의 SELECT가 찍히지 않는다
+# 연결 하나가 성공을 받을 때마다 번호를 찍는다. INSERT가 실패하면 클라이언트가 멈추므로 뒤의 SELECT가 찍히지 않는다.
+# 문장은 load-1 안에서 만들고 번호도 load-1의 파일에 찍는다. PC에서 문장을 흘려 보내면 PC 회선(Tailscale 중계면
+# 초당 1MB 안팎, 문장 하나가 약 65바이트)이 초당 쓰기 수를 묶어 비동기와 반동기의 쓰기 비용을 비교할 수 없다
+remote=/tmp/serial-h1-$(basename "$out")
+ssh load-1 "mkdir -p $remote && cat > $remote/writer.sh" <<'SH'
+# writer.sh <첫 번호> <이름>: 한 행씩 자동 커밋으로 넣고 성공을 받은 번호를 <이름>.txt에 찍는다
+seq "$1" $(($1 + 1999999)) | awk '{ print "INSERT INTO exp.h1 VALUES (" $1 ", NOW(6)); SELECT " $1 ";" }' \
+  | docker run --rm -i --name "h1-$2" --network host -e MYSQL_PWD mysql:8.4 \
+      mysql -h 10.10.1.21 -uroot -N -B --skip-reconnect > "$(dirname "$0")/$2.txt" 2> /dev/null
+SH
 pids=()
 for w in $(seq 1 "$writers"); do
-  base=$((w * 100000000))
-  seq $((base + 1)) $((base + 2000000)) | awk '{ print "INSERT INTO exp.h1 VALUES (" $1 ", NOW(6)); SELECT " $1 ";" }' \
-    | mysql_root 10.10.1.21 -N -B > "$out/acked-$w.txt" 2> /dev/null &
+  ssh load-1 "MYSQL_PWD='$DB_ROOT_PASSWORD' bash $remote/writer.sh $((w * 100000000 + 1)) acked-$w" < /dev/null &
   pids+=($!)
 done
 
 sleep "$kill_after"
 say "원본 MySQL을 SIGKILL"
 ssh db-1 "cd /opt/serial/db-primary && docker compose kill -s SIGKILL mysql" < /dev/null > /dev/null 2>&1
-for pid in "${pids[@]}"; do kill "$pid" 2> /dev/null || true; done
+# 연결이 끊기면 클라이언트는 스스로 끝난다. 10초 안에 끝나지 않은 것은 컨테이너를 지워 멈춘다.
+# 남겨 두면 원본이 다시 뜬 뒤 다시 쓰기 시작해 두 번째 대조를 흐린다
+for _ in $(seq 1 10); do
+  alive=0
+  for pid in "${pids[@]}"; do kill -0 "$pid" 2> /dev/null && alive=1; done
+  (( alive )) || break
+  sleep 1
+done
+ssh load-1 "docker rm -f $(for w in $(seq 1 "$writers"); do printf 'h1-acked-%s ' "$w"; done) > /dev/null 2>&1 || true" < /dev/null
 wait 2> /dev/null || true
+ssh load-1 "tar -C $remote -czf - --exclude writer.sh . && rm -rf $remote" < /dev/null | tar -C "$out" -xzf -
 sleep 2
 
 count_lost() {  # count_lost <제목>

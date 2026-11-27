@@ -30,6 +30,18 @@ kafka() {  # kafka <도구> [인자...]: load-1에서 Kafka 명령 도구를 돌
   ssh load-1 "docker run --rm -i --network host $IMAGE /opt/kafka/bin/$tool $*" < /dev/null
 }
 
+# 출력이 많은 도구는 load-1의 파일에 쓰고 끝난 뒤 압축해 받는다. 생산자는 확인받은 메시지마다 한 줄(약 150바이트)을
+# 찍어 초당 2만 건이면 약 3MB/s다. ssh로 바로 받으면 PC 회선(Tailscale 중계면 초당 1MB 안팎)에서 출력이 막히고,
+# 출력을 찍는 생산자 콜백이 멈춰 처리량과 확인이 끊긴 시간이 브로커가 아니라 회선을 잰다
+REMOTE=/tmp/serial-g1-$topic
+kafka_to_file() {  # kafka_to_file <load-1의 파일 이름> <도구> [인자...]
+  local file=$1 tool=$2; shift 2
+  ssh load-1 "mkdir -p $REMOTE && docker run --rm --network host $IMAGE /opt/kafka/bin/$tool $* > $REMOTE/$file 2> $REMOTE/$file.err" < /dev/null
+}
+fetch() {  # fetch <load-1의 파일 이름> <받을 파일>
+  ssh load-1 "gzip -c $REMOTE/$1" < /dev/null | gunzip > "$2"
+}
+
 leader_of_partition0() {
   # 죽은 브로커에 붙으려는 경고가 표준 오류로 나온다. 결과만 쓴다
   kafka kafka-topics.sh --bootstrap-server "$BROKERS" --describe --topic "$topic" 2> /dev/null \
@@ -45,9 +57,9 @@ sleep 3
 leader=$(leader_of_partition0)
 say "파티션 0의 리더: 브로커 $leader"
 
-# 생산자는 PC와 load-1 사이 연결로 출력을 받는다. 끝까지 기다려야 하므로 뒤로 돌린다
-kafka kafka-verifiable-producer.sh --bootstrap-server "$BROKERS" --topic "$topic" \
-  --max-messages "$messages" --throughput "$throughput" --acks "$acks_number" > "$out/producer.jsonl" 2> "$out/producer.err" &
+# 생산자가 끝나기를 기다리는 동안 리더를 죽여야 하므로 뒤로 돌린다
+kafka_to_file producer.jsonl kafka-verifiable-producer.sh --bootstrap-server "$BROKERS" --topic "$topic" \
+  --max-messages "$messages" --throughput "$throughput" --acks "$acks_number" &
 producer=$!
 
 sleep "$kill_after"
@@ -65,13 +77,17 @@ for second in $(seq 1 40); do
 done
 
 wait "$producer" || say "생산자가 0이 아닌 코드로 끝났다(오류 응답이 있었을 수 있다)"
+fetch producer.jsonl "$out/producer.jsonl"
+fetch producer.jsonl.err "$out/producer.err"
 say "생산 끝. 브로커 $leader를 살린다"
 ssh "kafka-$leader" "cd /opt/serial/kafka-cluster && docker compose up -d --wait kafka" < /dev/null > /dev/null 2>&1
 sleep 10
 
 say "처음부터 끝까지 읽는다"
-kafka kafka-console-consumer.sh --bootstrap-server "$BROKERS" --topic "$topic" --from-beginning \
-  --timeout-ms 20000 > "$out/consumed.txt" 2> /dev/null || true
+kafka_to_file consumed.txt kafka-console-consumer.sh --bootstrap-server "$BROKERS" --topic "$topic" --from-beginning \
+  --timeout-ms 20000 || true
+fetch consumed.txt "$out/consumed.txt"
+ssh load-1 "rm -rf $REMOTE" < /dev/null
 
 python3 - "$out" "$killed_at" <<'PY' | tee -a "$out/summary.txt"
 import collections, json, sys
