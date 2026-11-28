@@ -49,6 +49,8 @@ leader_of_partition0() {
 }
 
 say() { echo "$(date -u +%T) $*" | tee -a "$out/summary.txt"; }
+# 밀리초 시각. date의 %3N은 coreutils 구현마다 다르게 다뤄(Ubuntu 26.04에서 9자리 나노초가 나왔다) 쓰지 않는다
+now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
 
 say "토픽 $topic, acks=$acks, 메시지 $messages개, 초당 $throughput, ${kill_after}초 뒤 파티션 0의 리더를 죽인다"
 kafka kafka-topics.sh --bootstrap-server "$BROKERS" --create --topic "$topic" \
@@ -64,13 +66,13 @@ producer=$!
 
 sleep "$kill_after"
 say "브로커 $leader(kafka-$leader)를 SIGKILL"
-killed_at=$(date +%s%3N)
+killed_at=$(now_ms)
 ssh "kafka-$leader" "cd /opt/serial/kafka-cluster && docker compose kill -s SIGKILL kafka" < /dev/null > /dev/null 2>&1
 # 컨트롤러는 브로커의 심장 박동이 끊긴 지 broker.session.timeout.ms(기본 9초) 뒤에 죽었다고 보고 리더를 바꾼다
 for second in $(seq 1 40); do
   now_leader=$(leader_of_partition0)
   if [[ -n $now_leader && $now_leader != "$leader" ]]; then
-    say "새 리더: 브로커 $now_leader (죽인 뒤 약 $(( ($(date +%s%3N) - killed_at) / 1000 ))초에 확인)"
+    say "새 리더: 브로커 $now_leader (죽인 뒤 약 $(( ($(now_ms) - killed_at) / 1000 ))초에 확인)"
     break
   fi
   sleep 1

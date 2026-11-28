@@ -15,7 +15,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ENV_FILE=${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}
 set -a; . "$ENV_FILE"; set +a
 
-say() { echo "$(date -u +%T.%3N) $*"; }
+# 밀리초까지 찍는다. date의 %3N은 coreutils 구현마다 다르게 다뤄(Ubuntu 26.04에서 9자리 나노초가 나왔다) 쓰지 않는다
+say() { echo "$(python3 -c 'import datetime as d; print(d.datetime.now(d.timezone.utc).strftime("%H:%M:%S.%f")[:-3])') $*"; }
 replica_mysql() {
   ssh db-2 "cd /opt/serial/db-replica && docker compose exec -T -e MYSQL_PWD='$DB_ROOT_PASSWORD' mysql mysql -uroot $*"
 }
