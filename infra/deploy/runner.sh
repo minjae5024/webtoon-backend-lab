@@ -144,7 +144,8 @@ stop)
   # PC의 servers.env(기본값)를 다시 보내고 되돌리기 계획을 끝날 때까지 돌린다
   sync_repo
   ssh edge-1 "cd $REPO && env -u SERVERS_ENV SERIAL_RUNNER=1 loadtest/queue.sh loadtest/plans/restore.txt" < /dev/null
-  "$0" status | head -6
+  # head는 여섯 줄 뒤 파이프를 닫아 status가 SIGPIPE(141)로 끝나고, pipefail 때문에 stop도 141로 끝났다. sed는 끝까지 읽는다
+  "$0" status | sed -n 1,6p
   ;;
 teardown)
   if running; then echo "돌고 있다. 먼저 $0 stop" >&2; exit 1; fi
