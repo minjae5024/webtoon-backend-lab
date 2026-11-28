@@ -243,7 +243,7 @@ db-1의 부팅 디스크(SSD CB1 50GB)가 3,000 IOPS 버스트를 다 쓰고 기
    ```
 1. 계획 1이 끝났는지 본다(13:30에 끝난다). 아직 돌면 `runner.sh stop`. 그다음 `collect`와 1-5의 보고를 한다.
 2. `terraform.tfvars`에 `kafka_cluster = true`를 넣고 plan을 보여 준다. 서버 3대가 늘고 시간당 약 2,418.6원(지금 2,059.2원 + 3대 359.4원)이 된다. 승인받고 apply
-3. `terraform output -raw ssh_config`로 `~/.ssh/config`를 다시 맞춘다(`use-tailscale-ip.sh`도 다시). kafka-1 ~ 3의 `bootstrap done`을 확인한다
+3. `terraform output -raw ssh_config`로 `~/.ssh/config`를 다시 맞춘다(`use-tailscale-ip.sh`도 다시). kafka-1 ~ 3의 `bootstrap done`을 확인한다. `~/.ssh/config`의 `StrictHostKeyChecking accept-new` 블록의 `Host` 줄에 `kafka-*`가 있는지 본다. 없으면 넣는다. `terraform output`은 이 옵션을 넣지 않아서, 빠지면 처음 접속할 때 호스트 키를 묻다가 막힌다(`deploy.sh kafka-cluster`, `kafka-g1.sh`는 터미널 없이 접속한다)
 4. `servers.env`의 `KAFKA_CLUSTER=true` → `infra/deploy/deploy.sh kafka-cluster` → `deploy.sh edge` → `deploy.sh agent`
 5. 측정. 각각 두 번씩 한다
 
