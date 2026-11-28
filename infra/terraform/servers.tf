@@ -12,9 +12,10 @@ locals {
     mid-1  = { subnet = "private", ip = "10.10.1.31", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 50, load_test_only = false, kafka_only = false }
     load-1 = { subnet = "private", ip = "10.10.1.41", spec = { rehearsal = "s2-g3", main = "s4-g3" }, disk_gb = 20, load_test_only = true, kafka_only = false }
     # 실험 G1: Kafka 브로커 3대. 하루만 켠다(kafka_cluster = true)
-    kafka-1 = { subnet = "private", ip = "10.10.1.51", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
-    kafka-2 = { subnet = "private", ip = "10.10.1.52", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
-    kafka-3 = { subnet = "private", ip = "10.10.1.53", spec = { rehearsal = "s2-g3", main = "s2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
+    # 본 가동에서는 High CPU(c2-g3, 2 vCPU / 4GB)다. Standard G3는 계정의 생성 한도(5대)를 이미 넘겨 만들 수 없었다(11/28)
+    kafka-1 = { subnet = "private", ip = "10.10.1.51", spec = { rehearsal = "s2-g3", main = "c2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
+    kafka-2 = { subnet = "private", ip = "10.10.1.52", spec = { rehearsal = "s2-g3", main = "c2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
+    kafka-3 = { subnet = "private", ip = "10.10.1.53", spec = { rehearsal = "s2-g3", main = "c2-g3" }, disk_gb = 30, load_test_only = false, kafka_only = true }
   }
 
   active_servers = {

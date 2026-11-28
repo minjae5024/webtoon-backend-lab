@@ -305,12 +305,12 @@ run "kafka_cluster_adds_three_brokers" {
 
   assert {
     condition = alltrue([for name in ["kafka-1", "kafka-2", "kafka-3"] :
-    ncloud_server.server[name].server_spec_code == "s2-g3" && ncloud_network_interface.server[name].private_ip == local.servers[name].ip])
-    error_message = "브로커는 s2-g3이고 정해 둔 사설 IP(10.10.1.51 ~ 53)를 써야 한다"
+    ncloud_server.server[name].server_spec_code == "c2-g3" && ncloud_network_interface.server[name].private_ip == local.servers[name].ip])
+    error_message = "브로커는 c2-g3이고 정해 둔 사설 IP(10.10.1.51 ~ 53)를 써야 한다"
   }
 
   assert {
-    condition     = output.estimated_hourly_cost_krw == 237 * 4 + 115 * 7 + (30 + 20 * 4 + 50 * 3 + 30 * 3) * 0.16 + 56 + 5.6
+    condition     = output.estimated_hourly_cost_krw == 237 * 4 + 115 * 4 + 92 * 3 + (30 + 20 * 4 + 50 * 3 + 30 * 3) * 0.16 + 56 + 5.6
     error_message = "Kafka 실험을 포함한 시간당 요금 계산이 틀렸다"
   }
 }
