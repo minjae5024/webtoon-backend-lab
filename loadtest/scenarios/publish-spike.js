@@ -71,7 +71,9 @@ export function rush() {
 export function watch() {
   const target = ids.upcomingEpisodes[0];
   while (Date.now() < publishAt + 120_000) {
-    const res = get(`/series/${target.seriesId}/episodes?size=1`, 'visibility', { keepBody: true });
+    // 첫 쪽(100개) 안에 있는지 본다. 실험 회차(알림 실험 등)가 같은 작품에 더 큰 번호로 공개돼 있으면 새 회차가
+    // 맨 위가 아니다. 크기 100은 사전 적재(20)와도 부하(기본 20)와도 다른 키라, 앞서 쓴 size=1처럼 이 확인만의 키다
+    const res = get(`/series/${target.seriesId}/episodes?size=100`, 'visibility', { keepBody: true });
     if (res.status === 200 && res.body.includes(`"id":${target.episodeId},`)) {
       const delay = Date.now() - publishAt;
       if (delay < 0) visibleEarly.add(-delay);
