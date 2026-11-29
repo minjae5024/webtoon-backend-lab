@@ -82,6 +82,8 @@ jobs:
         run: for f in loadtest/*.sh infra/deploy/*.sh; do bash -n "$f"; done
       - name: Runner plan and queue
         run: python -m unittest discover -s loadtest/tests
+      - name: Graphs match the records
+        run: python -m unittest discover -s tools/graphs/tests -t .
   datagen:
     runs-on: ubuntu-latest
     steps:
