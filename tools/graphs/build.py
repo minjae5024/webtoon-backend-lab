@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import charts  # noqa: E402
 import svgchart  # noqa: E402
+import timeseries  # noqa: E402
 
 OUT = Path("docs/graphs")
 
@@ -25,6 +26,13 @@ INTRO = """# 성능 그래프
 - 이 파일과 SVG는 `tools/graphs/build.py`가 만든다. 손으로 고치지 않는다.
 - 값을 바꾸려면 기록을 먼저 고치고 `tools/graphs/charts.py`를 맞춘다. 테스트가 기록과 그래프의 값이 같은지 본다.
 - 측정 조건(서버 사양, 데이터, 시나리오)은 각 기록에 있다.
+"""
+
+
+TIMESERIES_INTRO = """# 시간에 따른 변화
+
+아래 그래프는 반납 전에 받아 둔 백업의 Prometheus를 다시 띄워(`infra/deploy/replay.sh`) 뽑은 시계열이다.
+값은 `docs/graphs/data/`의 CSV에 그대로 있고, 파일 머리에 쓴 식(PromQL)과 주의할 점을 적었다. 그림의 표는 그 CSV다.
 """
 
 
@@ -65,6 +73,14 @@ def render_all():
             files[OUT / f"{chart['id']}{suffix}.svg"] = svgchart.render(chart, theme)
         sections.append(f"## {chart['title']}\n\n{picture(chart['id'], chart['title'])}\n\n{chart['subtitle']}\n\n"
                         f"{table(chart)}\n\n출처: [{chart['source']}](../../{chart['source']})\n")
+    sections.append(TIMESERIES_INTRO)
+    for chart in timeseries.charts():
+        chart["desc"] = chart["subtitle"]
+        for theme, suffix in (("light", ""), ("dark", "-dark")):
+            files[OUT / f"{chart['id']}{suffix}.svg"] = svgchart.render(chart, theme)
+        data = ", ".join(f"[{f}](data/{f})" for f in chart["data"])
+        sections.append(f"## {chart['title']}\n\n{picture(chart['id'], chart['title'])}\n\n{chart['subtitle']}\n\n"
+                        f"값(표): {data}  \n기록: [{chart['source']}](../../{chart['source']})\n")
     files[OUT / "README.md"] = "\n".join(sections)
     return files
 

@@ -13,11 +13,11 @@ FONT = ("system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Go
 THEMES = {
     "light": {
         "surface": "#ffffff", "ink": "#191919", "ink2": "#666666", "grid": "#e7e7e7",
-        "axis": "#c2c2c2", "muted": "#b9b9b9", "series": ["#257de0", "#f47230"],
+        "axis": "#c2c2c2", "muted": "#b9b9b9", "series": ["#257de0", "#f47230", "#00b894"],
     },
     "dark": {
         "surface": "#191919", "ink": "#efefef", "ink2": "#9c9c9c", "grid": "#303030",
-        "axis": "#474747", "muted": "#5e5e5e", "series": ["#338ced", "#e76624"],
+        "axis": "#474747", "muted": "#5e5e5e", "series": ["#338ced", "#e76624", "#00a888"],
     },
 }
 
@@ -346,8 +346,79 @@ def hgroup_chart(theme, chart):
     return c.svg(footer(c, y_bottom + 30, chart["note"]))
 
 
+def panel_chart(theme, chart):
+    """시간이 가로축인 작은 그림 여러 장. 패널마다 세로축이 따로이고 가로축(시각)은 같다.
+
+    값이 없는 시각(None)은 선을 끊는다. 사건(장애 주입, 공개 시각)은 모든 패널을 지나는 세로선으로 표시한다.
+    """
+    c = Canvas(theme, chart["title"], chart["subtitle"], chart["desc"])
+    colors = c.t["series"]
+    names = []
+    for panel in chart["panels"]:
+        for s in panel["series"]:
+            if s["name"] not in names:
+                names.append(s["name"])
+    single = chart.get("single_color") or len(names) == 1
+    legend = None if single else [(n, colors[i], False) for i, n in enumerate(names)]
+    top = header(c, legend) + 8
+    xs = chart["x"]
+    x_lo, x_hi = chart.get("x_range", (xs[0], xs[-1]))
+    def visible(values):
+        return [v for xv, v in zip(xs, values) if v is not None and x_lo <= xv <= x_hi]
+
+    all_ticks = [nice_ticks(0, max(v for s in p["series"] for v in visible(s["values"])) * 1.05, 3)
+                 for p in chart["panels"]]
+    tick_w = max(text_width(p["tick"](t), 11) for p, ticks in zip(chart["panels"], all_ticks) for t in ticks) + 10
+    end_w = max((text_width(s.get("end_label", ""), 11) for p in chart["panels"] for s in p["series"]), default=0)
+    x0 = PAD_L + tick_w
+    x1 = WIDTH - PAD_R - (end_w + 12 if end_w else 0)
+    xpos = lambda v: x0 + (x1 - x0) * (v - x_lo) / (x_hi - x_lo)  # noqa: E731
+    color_of = {n: colors[0] if single else colors[i] for i, n in enumerate(names)}
+    y = top
+    panel_h = chart.get("panel_height", 110)
+    first_plot_top = None
+    for panel, ticks in zip(chart["panels"], all_ticks):
+        c.text(x0, y + 6, panel["title"], size=12, weight="600")
+        y_top = y + 22
+        y_bot = y_top + panel_h
+        first_plot_top = first_plot_top or y_top
+        scale = lambda v, t=ticks, a=y_top, b=y_bot: b - (b - a) * v / t[-1]  # noqa: E731
+        for t in ticks:
+            c.line(x0, scale(t), x1, scale(t), c.t["axis"] if t == 0 else c.t["grid"])
+            c.text(x0 - 8, scale(t), panel["tick"](t), size=11, ink="ink2", anchor="end")
+        for s in panel["series"]:
+            color = color_of[s["name"]]
+            d, pen = [], False
+            for xv, v in zip(xs, s["values"]):
+                if v is None or not (x_lo <= xv <= x_hi):
+                    pen = False
+                    continue
+                d.append(f"{'L' if pen else 'M'}{xpos(xv):.1f},{scale(min(v, ticks[-1])):.1f}")
+                pen = True
+            if d:
+                c.path("".join(d), stroke=color, width=2, extra=' stroke-linejoin="round" stroke-linecap="round"')
+            if s.get("end_label"):
+                last = [(xv, v) for xv, v in zip(xs, s["values"]) if v is not None and x_lo <= xv <= x_hi][-1]
+                c.text(xpos(last[0]) + 8, scale(last[1]) + s.get("end_dy", 0), s["end_label"], size=11, ink="ink2")
+        for note_x, note in panel.get("notes", []):
+            c.text(xpos(note_x), y_top + 10, note, size=11, ink="ink2", anchor="middle")
+        y = y_bot + 14
+    plot_bottom = y - 14
+    for mx, label in chart.get("markers", []):
+        x = xpos(mx)
+        c.line(x, first_plot_top - 4, x, plot_bottom, c.t["ink2"], width=1, dash="3 3")
+    labels = [(mx, label) for mx, label in chart.get("markers", []) if label]
+    marker_y = plot_bottom + 32
+    for k, (mx, label) in enumerate(labels):
+        c.text(xpos(mx), marker_y + 15 * k, label, size=11, ink="ink2", anchor="middle")
+    for tx, label in chart["x_ticks"]:
+        c.text(xpos(tx), plot_bottom + 14, label, size=11, ink="ink2", anchor="middle")
+    bottom = marker_y + 15 * len(labels) + (2 if labels else -8)
+    return c.svg(footer(c, bottom + 10, chart["note"]))
+
+
 RENDERERS = {"bar": bar_chart, "range": range_chart, "columns": column_chart, "lines": line_chart,
-             "hgroups": hgroup_chart}
+             "hgroups": hgroup_chart, "panels": panel_chart}
 
 
 def render(chart, theme):

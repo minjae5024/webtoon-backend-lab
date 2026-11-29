@@ -171,3 +171,56 @@ app-3의 CPU를 0.3개로 묶고 초당 5,000건. 라운드 로빈은 느린 서
 | 넘기기 + 소켓 대기 한도 | 1.89% |
 
 출처: [docs/incidents/07-M1-네트워크-장애.md](../../docs/incidents/07-M1-네트워크-장애.md)
+
+# 시간에 따른 변화
+
+아래 그래프는 반납 전에 받아 둔 백업의 Prometheus를 다시 띄워(`infra/deploy/replay.sh`) 뽑은 시계열이다.
+값은 `docs/graphs/data/`의 CSV에 그대로 있고, 파일 머리에 쓴 식(PromQL)과 주의할 점을 적었다. 그림의 표는 그 CSV다.
+
+## 원본 DB 장애와 승격: 시간에 따른 요청
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="d7-timeline-dark.svg">
+  <img src="d7-timeline.svg" alt="원본 DB 장애와 승격: 시간에 따른 요청" width="720">
+</picture>
+
+초당 3,000건(mixed) 중에 원본 MySQL을 SIGKILL했다. 초당 요청은 k6 누적 수의 15초 차이로 계산했다(k6가 지표를 보내는 간격이 장애 중에 벌어져 5초 차이는 들쭉날쭉하다). 원본을 죽이고 약 8초 뒤(16:22:53)부터 30초 동안 성공한 요청은 6건뿐이었다. 커넥션 대기의 빈칸은 앱이 지표 요청에도 답하지 못한 때다.
+
+값(표): [d7.csv](data/d7.csv)  
+기록: [docs/incidents/13-D7-원본-장애와-승격.md](../../docs/incidents/13-D7-원본-장애와-승격.md)
+
+## 원본 디스크의 IOPS 버스트 소진 (주입하지 않은 장애)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="iops-burst-dark.svg">
+  <img src="iops-burst.svg" alt="원본 디스크의 IOPS 버스트 소진 (주입하지 않은 장애)" width="720">
+</picture>
+
+A0 4차 ramp 중 db-1(50GB SSD, 기준 150 IOPS, 버스트 3,000 IOPS)의 디스크. 버스트 크레딧이 바닥나자 쓰기가 초당 약 4,100건에서 170건대로 떨어지고 지연이 1 ms 안팎에서 최대 296 ms가 됐다.
+
+값(표): [iops.csv](data/iops.csv)  
+기록: [docs/incidents/01-원본-디스크-IOPS-버스트-소진.md](../../docs/incidents/01-원본-디스크-IOPS-버스트-소진.md)
+
+## 정시 공개 순간: 캐시 방식별 3분
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="a1-spike-dark.svg">
+  <img src="a1-spike.svg" alt="정시 공개 순간: 캐시 방식별 3분" width="720">
+</picture>
+
+11/28 18:00(캐시 없음), 19:00(TTL), 21:00(사전 적재) 정각 재현. 정각에 회차 101개를 공개하고 부하를 초당 7,000건까지 올렸다. 캐시가 없으면 복제본 질의가 초당 22,039건까지 뛰었고(다른 두 방식은 최대 344건), 앱은 초당 약 5,000건에서 멈췄다.
+
+값(표): [a1_none.csv](data/a1_none.csv), [a1_ttl.csv](data/a1_ttl.csv), [a1_prewarm.csv](data/a1_prewarm.csv)  
+기록: [docs/problems/01-정시-공개-트래픽.md](../../docs/problems/01-정시-공개-트래픽.md)
+
+## 8시간 연속 부하: 오르는 것이 없는지
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="e2-8h-dark.svg">
+  <img src="e2-8h.svg" alt="8시간 연속 부하: 오르는 것이 없는지" width="720">
+</picture>
+
+초당 3,000건(mixed)을 8시간 동안. 부하가 초당 3,000건에 닿은 첫 분(22:13 KST)부터 그렸다. 힙은 GC로 오르내릴 뿐 바닥이 오르지 않았다.
+
+값(표): [e2.csv](data/e2.csv)  
+기록: [docs/experiments/E2-장시간.md](../../docs/experiments/E2-장시간.md)
