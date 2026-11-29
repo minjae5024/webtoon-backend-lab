@@ -14,7 +14,7 @@
 
 - 같은 JobInstance가 이미 COMPLETED이면 다시 실행하려 할 때 `JobInstanceAlreadyCompleteException`이 난다. 조회수 반영은 버킷 시작 시각을 식별 매개변수로 써서, 반영이 끝난 버킷이 다시 실행되는 것을 이것으로 막는다.
 - 마지막 JobExecution이 FAILED이면 같은 매개변수로 실행할 때 새 JobExecution이 만들어지고 이전에 멈춘 곳부터 이어 간다.
-- **프로세스가 SIGKILL이나 정전으로 죽으면 실행은 FAILED가 아니라 STARTED로 남는다.** 같은 매개변수로 다시 시작하면 실행기가 "아직 도는 중"으로 보고 `JobExecutionAlreadyRunningException`을 던진다. `JobOperator.recover()`(6.0에서 생겼다)나 `abandon()`으로 상태를 바꾼 뒤에야 다시 시작된다. 이 프로젝트의 조회수 반영(`ViewBucketFlusher`)에는 이 처리가 없어, 반영 중에 강제로 죽은 버킷은 다시 반영되지 않고 남는다(아래 "남은 한계").
+- **프로세스가 SIGKILL이나 정전으로 죽으면 실행은 FAILED가 아니라 STARTED로 남는다.** 같은 매개변수로 다시 시작하면 실행기가 "아직 도는 중"으로 보고 `JobExecutionAlreadyRunningException`을 던진다. `JobOperator.recover()`(6.0에서 생겼다)나 `abandon()`으로 상태를 바꾼 뒤에야 다시 시작된다. 조회수 반영(`ViewBucketFlusher`)은 이 예외를 받으면 마지막 실행이 5분(`app.views.stale-flush-after`) 넘게 갱신되지 않았는지 보고, 그렇다면 `recover()`로 정리한 뒤 다시 시작한다(#81). 처음에는 이 처리가 없어 반영 중에 강제로 죽은 버킷이 반영되지 않고 남았다.
 
 **청크 처리**
 
@@ -66,10 +66,11 @@
 | 실험 | 본 것 | 어떤 동작인가 |
 |---|---|---|
 | A2 조회수 | 초당 8,000건에서 Redis 버킷 + 배치가 7,964건(p95 23.2 ms)을 처리하고 반영률 100.0%(열여섯 번). 매번 UPDATE는 3,462건에서 멈춤 | 조회는 Redis에 모으고, 배치가 닫힌 분 단위 버킷을 한꺼번에 더한다 |
-| C2 배치 도중 worker 종료 | app-1을 배치가 도는 동안 죽여도 반영률 100.0%(조회 성공 102,073 = 늘어난 조회수). 빠짐·두 번 더함 0 | 마친 버킷은 JobInstance가 COMPLETED라 다시 돌지 않는다. 죽는 순간 반영 중이던 버킷이 있었는지는 확인하지 않았다. 있었다면 STARTED로 남아 다시 반영되지 않았을 것이다(위 "JobInstance") |
+| C2 배치 도중 worker 종료 | app-1을 배치가 도는 동안 죽여도 반영률 100.0%(조회 성공 102,073 = 늘어난 조회수). 빠짐·두 번 더함 0 | 마친 버킷은 JobInstance가 COMPLETED라 다시 돌지 않는다. 죽는 순간 반영 중이던 버킷이 있었는지는 확인하지 않았다. 있었다면 그때의 코드로는 STARTED로 남아 다시 반영되지 않았을 것이다(#81에서 고쳤다) |
 | M3 worker 2대 | 두 대가 함께 돌아도 반영률 100.0%(50,855 = 50,855) | 같은 버킷을 두 대가 시작해도 JobInstance(작업 이름 + 버킷)는 하나만 생긴다. 쓰기의 `INSERT IGNORE`가 한 번 더 막는다 |
 | C3, D2 | 집계 Redis가 내려가거나 AOF 없이 다시 뜨면 배치가 반영하기 전의 조회수를 잃음 | 배치의 정확성은 "배치에 도착한 것"까지다. Redis에 쌓이는 동안의 손실은 Redis의 영속화가 정한다 |
 
 ## 남은 한계
 
-- 반영 중에 worker가 강제로 죽은 버킷은 실행이 STARTED로 남는다. 다음 반영이 `JobExecutionAlreadyRunningException`으로 시작하지 못하고, `ViewBucketFlusher`가 이 예외를 잡아 넘어가므로 그 버킷은 Redis에 남은 채 반영되지 않는다. C2에서는 죽인 순간 반영 중인 작업이 있었는지 확인하지 않았고, 반영률이 100.0%라 이 경우에 걸리지 않은 것으로 본다. 고치려면 시작할 때 오래된 STARTED 실행을 `JobOperator.recover()`로 정리한다.
+- 강제로 죽은 실행의 정리는 시간으로 가른다(마지막 갱신에서 5분). 5분 안에는 그 버킷의 반영이 미뤄진다. 서버 시계가 크게 어긋나면 판단이 틀릴 수 있다. 실행 시각은 JVM 시간대로 남으므로 worker끼리 시간대가 같아야 한다(앱 컨테이너는 모두 `TZ=UTC`).
+- 좋아요 대조(`LikeCountReconciler`)는 같은 정리를 넣지 않았다. 날짜가 바뀌면 새 작업이 되고 전체를 다시 대조하므로, 강제로 죽은 날의 대조만 빠진다.

@@ -1,5 +1,7 @@
 package com.study.serial.engagement;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -9,6 +11,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.StepExecution;
+import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -33,6 +44,13 @@ class ViewCountTest extends IntegrationTest {
 	@Autowired
 	@Qualifier("counterRedis")
 	StringRedisTemplate counter;
+
+	@Autowired
+	JobRepository jobRepository;
+
+	@Autowired
+	@Qualifier("viewBucketFlushJob")
+	Job flushJob;
 
 	@BeforeEach
 	void setUp() {
@@ -109,6 +127,34 @@ class ViewCountTest extends IntegrationTest {
 	}
 
 	@Test
+	@DisplayName("REDIS: 반영 중에 강제로 죽은 실행(STARTED)이 오래됐으면 정리하고 그 버킷을 반영한다")
+	void recoversStaleExecutionLeftByKilledWorker() {
+		JobExecution stale = startedExecution(OLD_BUCKET);
+		age(stale, Duration.ofHours(1));
+		bucket(OLD_BUCKET, Map.of("1", "3", "2", "5"));
+
+		assertThat(this.flusher.flushClosedBuckets()).isEqualTo(1);
+
+		assertThat(viewCount(1)).isEqualTo(3);
+		assertThat(viewCount(2)).isEqualTo(5);
+		assertThat(status(stale)).isEqualTo("FAILED");
+		assertThat(this.counter.hasKey(CounterKeys.bucket(OLD_BUCKET))).isFalse();
+	}
+
+	@Test
+	@DisplayName("REDIS: 방금까지 갱신된 실행은 다른 worker가 돌리는 중으로 보고 건드리지 않는다")
+	void leavesRecentlyActiveExecutionAlone() {
+		JobExecution running = startedExecution(OLD_BUCKET);
+		bucket(OLD_BUCKET, Map.of("1", "3"));
+
+		assertThat(this.flusher.flushClosedBuckets()).isZero();
+
+		assertThat(viewCount(1)).isZero();
+		assertThat(status(running)).isEqualTo("STARTED");
+		assertThat(this.counter.hasKey(CounterKeys.bucket(OLD_BUCKET))).isTrue();
+	}
+
+	@Test
 	@DisplayName("MEMORY: 인스턴스에 모았다가 반영할 때 한 번에 더한다")
 	void memoryFlushesInBatch() {
 		this.viewSettings.setMode(ViewCountMode.MEMORY);
@@ -155,6 +201,42 @@ class ViewCountTest extends IntegrationTest {
 	private void bucket(long bucketStart, Map<String, String> counts) {
 		this.counter.opsForHash().putAll(CounterKeys.bucket(bucketStart), counts);
 		this.counter.opsForZSet().add(CounterKeys.BUCKET_INDEX, String.valueOf(bucketStart), bucketStart);
+	}
+
+	/** 반영 작업을 시작한 채 프로세스가 죽은 것처럼, 작업과 단계가 STARTED인 실행을 만든다. */
+	private JobExecution startedExecution(long bucketStart) {
+		JobParameters params = new JobParametersBuilder().addLong("bucket", bucketStart).toJobParameters();
+		JobInstance instance = this.jobRepository.createJobInstance(this.flushJob.getName(), params);
+		JobExecution execution = this.jobRepository.createJobExecution(instance, params, new ExecutionContext());
+		execution.setStatus(BatchStatus.STARTED);
+		execution.setStartTime(LocalDateTime.now());
+		this.jobRepository.update(execution);
+		StepExecution step = this.jobRepository.createStepExecution("viewBucketFlushStep", execution);
+		step.setStatus(BatchStatus.STARTED);
+		step.setStartTime(LocalDateTime.now());
+		this.jobRepository.update(step);
+		return execution;
+	}
+
+	/**
+	 * 그만큼 오래된 것처럼 실행 시각을 고친다. Spring Batch는 JVM 시간대의 LocalDateTime을 Timestamp로 바꿔 쓴다.
+	 * LocalDateTime을 그대로 넘기면 드라이버가 시간대를 바꾸지 않아 읽을 때 어긋나므로, 같은 방식(Timestamp)으로 쓴다.
+	 */
+	private void age(JobExecution execution, Duration by) {
+		Timestamp past = Timestamp.valueOf(LocalDateTime.now().minus(by));
+		this.jdbc.sql("UPDATE BATCH_JOB_EXECUTION SET CREATE_TIME = ?, START_TIME = ?, LAST_UPDATED = ? WHERE JOB_EXECUTION_ID = ?")
+			.params(past, past, past, execution.getId())
+			.update();
+		this.jdbc.sql("UPDATE BATCH_STEP_EXECUTION SET CREATE_TIME = ?, START_TIME = ?, LAST_UPDATED = ? WHERE JOB_EXECUTION_ID = ?")
+			.params(past, past, past, execution.getId())
+			.update();
+	}
+
+	private String status(JobExecution execution) {
+		return this.jdbc.sql("SELECT STATUS FROM BATCH_JOB_EXECUTION WHERE JOB_EXECUTION_ID = ?")
+			.param(execution.getId())
+			.query(String.class)
+			.single();
 	}
 
 	private long viewCount(long episodeId) {
