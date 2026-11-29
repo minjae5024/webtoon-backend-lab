@@ -19,7 +19,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 set -a; . "${SERVERS_ENV:-$ROOT/infra/deploy/servers.env}"; set +a
 OUT=$ROOT/backup/$(date +%Y%m%d-%H%M)-${1:-backup}
 PROM=http://10.10.0.11:9090
-STEPS=${STEPS:-prometheus annotations results servers$([[ ${LOGS:-false} == true ]] && echo " loki")}
+# LOGS가 true가 아니면 [[ ]]가 1을 돌려주므로, 명령 치환 안에서 그 값을 삼켜야 set -e에 걸리지 않는다
+STEPS=${STEPS:-prometheus annotations results servers$([[ ${LOGS:-false} == true ]] && echo " loki" || true)}
 mkdir -p "$OUT"
 echo "백업 위치: $OUT (단계: $STEPS)"
 step() { [[ " $STEPS " == *" $1 "* ]]; }
