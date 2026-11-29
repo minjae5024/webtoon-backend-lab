@@ -215,6 +215,6 @@ CI(GitHub Actions)는 위 테스트를 모두 돌리고, main에 병합되면 �
 - [실험 현황판](docs/experiments/README.md), [실험 일지](docs/experiments/journal.md), [본 가동 실험 계획](docs/experiment-plan.md)
 - [포트폴리오 요약](docs/portfolio.md): 문제별로 한 일과 결과, 지원서 문장, 면접 예상 질문
 - [성능 그래프](docs/graphs/README.md): 기록의 값을 그린 그래프. `tools/graphs/build.py`로 만든다
-- [기술 메모](docs/notes/): Redis, MySQL 락·복제, Spring Batch, Kafka, RabbitMQ, Resilience4j, pgvector, Terraform, Prometheus·Loki, k6
+- [기술 메모](docs/notes/README.md): Redis, MySQL 락·복제, Spring Batch, 커넥션 풀과 스레드, nginx, Kafka, RabbitMQ, Resilience4j, pgvector, Terraform, Prometheus·Loki, k6. 기술마다 내부 동작, 본 가동에서 본 것, 면접 질문
 - [서버 배포 절차](infra/deploy/README.md), [부하 테스트와 장애 주입](loadtest/README.md)
 - [AI 활용 기록](docs/ai-log.md)
