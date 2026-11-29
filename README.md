@@ -1,72 +1,174 @@
 # webtoon-backend-lab
 
-가상의 연재형 콘텐츠 플랫폼 백엔드다. 작품 → 회차 → 조회·구매·댓글·알림 흐름을 만든다. 기능 목록을 채우는 것보다 세 가지 문제를 측정하고 개선한 기록을 남기는 것이 목적이다. 작품과 회원은 모두 가상의 더미 데이터다.
+가상의 연재형 콘텐츠 플랫폼 백엔드다. 작품 → 회차 → 조회·구매·댓글·알림 흐름을 만들고, 기능을 늘리기보다 **정시 공개 급증, 동시 구매, 조회수 집계** 세 문제를 실제 서버에서 측정하고 고친 기록을 남겼다. 작품과 회원은 모두 가상의 더미 데이터다(작품 1천, 회차 10만, 회원 100만).
 
-> 상태 (2026-11-23): 구현과 로컬 검증까지 끝났다. 서버에서의 측정은 아직 하지 않았다. 측정 수치는 측정한 뒤에만 `docs/problems/`에 채운다.
+> 상태 (2026-11-29): 본 가동이 끝나 서버를 반납했다. NCP 서버 8대(Kafka 실험 때 11대)를 약 78시간 켜고 실험 40개 중 33개를 했다(7개는 이유를 적어 제외). 아래 수치는 모두 실제 측정값이고, 조건(서버 사양, 데이터, 시나리오)은 각 기록에 있다. 여러 번 잰 값은 중앙값이다.
 
-## 다루는 문제
+## 한눈에 보기
 
-| 문제 | 질문 | 비교하는 방식 | 기록 |
-|---|---|---|---|
-| 정시 공개 트래픽 | 캐시가 동시에 만료될 때 몰리는 요청을 어떻게 막는가 | 캐시 없음, TTL, 분산 락, 공개 구간 키 + 사전 적재 | [01](docs/problems/01-정시-공개-트래픽.md), [ADR 0006](docs/adr/0006-정시-공개-캐시는-공개-구간-키와-사전-적재로-막는다.md) |
-| 조회수·좋아요 집계 | 정합성을 어디까지 포기하고 성능을 얻는가 | 매번 UPDATE, Redis 분 단위 버킷 + Spring Batch, 앱 메모리 | [02](docs/problems/02-조회수-좋아요-집계.md), [ADR 0008](docs/adr/0008-조회수는-redis-버킷과-배치로-좋아요는-원본과-함께-고친다.md) |
-| 유료 회차 구매 | 동시 요청에서 중복 결제를 어떻게 막는가 | 제어 없음, 비관적 락, 낙관적 락, 조건부 차감 (+ 멱등키, 유니크 제약) | [03](docs/problems/03-유료-회차-구매.md), [ADR 0007](docs/adr/0007-구매는-멱등키-지갑-조건부-차감-유니크-제약으로-막는다.md) |
+| 질문 | 결과 | 기록 |
+|---|---|---|
+| 얼마나 받는가 | 앱 서버 3대(2코어)로 초당 10,000건, 실패 0%, p95 819 ms. 한계처럼 보인 7,000건은 디스크 IOPS 버스트 소진과 nginx 연결 상한이었다 | [A0](docs/experiments/A0-한계-지점.md), [incidents/01](docs/incidents/01-원본-디스크-IOPS-버스트-소진.md) |
+| 정시 공개에 새 회차가 언제 보이는가 | 초당 7,000건 급증에서 TTL 캐시·분산 락은 약 55초 동안 404, 공개 구간 키 + 사전 적재는 122 ms | [problems/01](docs/problems/01-정시-공개-트래픽.md) |
+| 한 지갑에 구매가 몰리면 | 제어 없이는 잔액보다 약 21,000건을 더 팔았다. 조건부 차감은 불일치 0에 p95 209 ms(비관적 락 192, 낙관적 락 698) | [problems/03](docs/problems/03-유료-회차-구매.md) |
+| 조회수를 어떻게 모으는가 | 매번 UPDATE는 초당 약 3,460건에서 멈췄다. Redis 버킷 + Spring Batch는 7,900건 넘게 p95 23 ms, 반영률 100% | [problems/02](docs/problems/02-조회수-좋아요-집계.md) |
+| 원본 DB가 죽으면 | 승격과 앱 재배포로 쓰기 복구 2분 30초, 비동기 복제의 트랜잭션 23개 유실. 원본 커넥션 대기가 앱 스레드를 묶어 살아 있는 복제본으로 가는 읽기도 약 55%가 실패했다 | [incidents/13](docs/incidents/13-D7-원본-장애와-승격.md) |
+| 브로커가 죽으면 | Kafka 3대에서 리더를 강제 종료한 네 번 모두 확인받은 메시지 유실 0, 중복 0 | [G1](docs/experiments/G1-Kafka-브로커-종료.md) |
 
-확장 항목
+지원서용 요약과 면접 예상 질문은 [docs/portfolio.md](docs/portfolio.md)에 있다.
 
-- Kafka 새 회차 알림: 아웃박스, 구독자 범위 분배, 멱등 적재, DLQ ([ADR 0009](docs/adr/0009-새-회차-알림은-아웃박스-범위-분배-멱등-적재로-보낸다.md))
-- LLM 댓글 판별: 요청 경로에서 떼어 낸 판별 대기열, 서킷 브레이커 ([ADR 0010](docs/adr/0010-llm-댓글-판별은-요청-경로에서-떼어-pending-큐로-처리한다.md))
-- 분위기 검색: pgvector 벡터 검색과 키워드 검색의 RRF 결합 ([ADR 0011](docs/adr/0011-분위기-검색은-벡터와-키워드-순위를-rrf로-합친다.md))
+## 구성 (본 가동)
 
-방식은 설정값(`CACHE_STRATEGY`, `VIEW_COUNT_MODE`, `PURCHASE_LOCK`)으로 바꾼다. 같은 배포본으로 번갈아 측정하기 위해서다.
+```mermaid
+flowchart TB
+  user["인터넷<br/>읽기 전용 GET만"]
+  load["load-1 · s8-g3<br/>k6 부하 발생기"]
+  admin["관리자 PC"]
 
-## 구성
+  subgraph EDGE["edge-1 · s2-g3 · 유일한 공인 IP"]
+    direction LR
+    nginx["nginx<br/>경로 제한 · 분배 · 요청 제한"]
+    obs["Prometheus · Loki · Grafana"]
+    runner["실험 실행기<br/>계획 큐 · 되돌리기"]
+  end
+
+  subgraph APPS["app-1 ~ app-3 · s2-g3"]
+    direction LR
+    api["Spring Boot API"]
+    worker["worker · app-1만<br/>배치 · 아웃박스 릴레이 · 알림 소비"]
+  end
+
+  subgraph DBS["db-1 · db-2 · s4-g3 · SSD 1,000GB"]
+    direction LR
+    primary[("MySQL 원본")]
+    replica[("MySQL 복제본")]
+  end
+
+  subgraph MID["mid-1 · s4-g3"]
+    direction LR
+    rcache[("Redis 캐시")]
+    rcount[("Redis 집계")]
+    pg[("PostgreSQL<br/>pgvector")]
+    kafka[["Kafka"]]
+    rabbit[["RabbitMQ<br/>G5 비교용"]]
+  end
+
+  kc[["kafka-1 ~ 3 · c2-g3<br/>G1 하루만"]]
+
+  user --> nginx
+  load --> nginx
+  admin -. "Tailscale SSH" .-> runner
+  nginx --> api
+  runner -. "SSH: 배포 · 부하 · 장애 주입" .-> APPS
+  api -- "쓰기 · 트랜잭션 밖 조회" --> primary
+  api -- "읽기 전용 트랜잭션" --> replica
+  primary -. "비동기 복제" .-> replica
+  api --> rcache & rcount & pg
+  worker <--> kafka
+  worker -.-> rabbit
+  worker -.-> kc
+```
+
+| 서버 | 사양 | 역할 |
+|---|---|---|
+| edge-1 | s2-g3 (2 vCPU, 8GB) | 유일한 공인 IP. nginx, Prometheus · Loki · Grafana, 실험 실행기 |
+| app-1 ~ app-3 | s2-g3 | Spring Boot. 스케줄 작업과 알림 소비는 app-1(worker)만 한다 |
+| db-1, db-2 | s4-g3 (4 vCPU, 16GB), SSD 1,000GB | MySQL 8.4 원본과 복제본 |
+| mid-1 | s4-g3 | Redis 두 대(캐시, 집계), Kafka, PostgreSQL + pgvector, RabbitMQ(비교 실험용) |
+| load-1 | s8-g3 | k6 부하 발생기 |
+| kafka-1 ~ 3 | c2-g3 | Kafka 브로커 장애 실험(G1) 하루만 |
+
+- 네이버 클라우드 플랫폼(NCP)에 Terraform으로 만든다. 저장소와 앱은 사설 서브넷에 두고 edge-1만 공인 IP를 가진다([ADR 0002](docs/adr/0002-사설-서브넷과-nat-gateway.md)). 외부에서는 읽기 전용 GET만 통과한다.
+- 서버마다 역할별 Docker Compose를 SSH 스크립트로 배포한다([ADR 0012](docs/adr/0012-배포는-역할별-compose와-ssh-스크립트로-한다.md)). 관리자 접속은 Tailscale로만 한다([ADR 0015](docs/adr/0015-관리자-접속은-tailscale로-한다.md)).
+- 쓰기와 트랜잭션 밖 조회는 원본으로, 읽기 전용 트랜잭션은 복제본으로 보낸다([ADR 0004](docs/adr/0004-읽기-전용-트랜잭션을-복제본으로-보낸다.md)).
+- 스택: Java 21, Spring Boot 4.1, MySQL 8.4, Redis 7, Kafka 4.0, PostgreSQL 17 + pgvector, Spring Batch, Resilience4j, Prometheus, Loki, Grafana, k6, Terraform
+- 비용: NCP 크레딧 약 16만 원(어림). 서버 구성별 시간당 요금은 Terraform이 계산한다(`infra/terraform/cost.tf`).
+
+## 핵심 문제 세 가지
 
 ```mermaid
 flowchart LR
-  client["k6 / 클라이언트"] --> nginx
-  subgraph EDGE["edge-1 (공인 IP)"]
-    nginx["nginx"]
-    obs["Prometheus · Grafana · Loki"]
+  subgraph C1["1. 정시 공개"]
+    direction TB
+    pre["매시 59분 사전 적재<br/>다음 정각 회차를 원본에서"] --> key[("Redis 캐시<br/>키에 공개 구간(정각)")]
+    g["GET 목록 · 회차"] --> key
+    key -- "없을 때만, 분산 락을<br/>잡은 한 요청" --> rep[("MySQL 복제본")]
   end
-  subgraph APP["app-1 (부하 테스트 때 app-2, app-3)"]
-    api["api"]
-    worker["worker (app-1만)"]
+  subgraph C2["2. 조회수"]
+    direction TB
+    v["조회"] -- "HINCRBY" --> b[("Redis 집계<br/>분 단위 버킷")]
+    b -- "닫힌 버킷을 Spring Batch가<br/>10초마다 반영" --> vc[("MySQL 원본<br/>조회수")]
   end
-  subgraph DB["db-1, db-2"]
-    mysqlp[("MySQL 원본")]
-    mysqlr[("MySQL 복제본")]
+  subgraph C3["3. 유료 구매"]
+    direction TB
+    p["POST 구매<br/>Idempotency-Key"] --> idem[("멱등 기록 선점<br/>PK(회원, 키)")]
+    idem -- "새 키만" --> w["한 트랜잭션<br/>조건부 차감 WHERE balance >= 가격<br/>구매 · 원장 · 응답 저장"]
+    w --> pu[("구매<br/>UNIQUE(회원, 회차)")]
   end
-  subgraph MID["mid-1"]
-    rcache[("Redis 캐시용")]
-    rcount[("Redis 집계용")]
-    kafka[["Kafka"]]
-    pg[("PostgreSQL + pgvector")]
-  end
-  nginx --> api
-  api --> rcache & rcount & pg & kafka
-  api -->|쓰기| mysqlp
-  api -->|읽기 전용 트랜잭션| mysqlr
-  kafka --> worker
-  worker --> mysqlp
-  mysqlp -. 비동기 복제 .-> mysqlr
+  C1 ~~~ C2 ~~~ C3
 ```
 
-- 네이버 클라우드 플랫폼(NCP)에 Terraform으로 만든다. 저장소와 앱은 사설 서브넷에 두고, `edge-1`만 공인 IP를 가진다. ([ADR 0002](docs/adr/0002-사설-서브넷과-nat-gateway.md))
-- 서버마다 역할별 Docker Compose를 SSH 스크립트로 배포한다. ([ADR 0012](docs/adr/0012-배포는-역할별-compose와-ssh-스크립트로-한다.md))
-- 스택: Java 21, Spring Boot 4.1, MySQL 8.4, Redis 7, Kafka 4.0, PostgreSQL 17 + pgvector, Spring Batch, Resilience4j, Prometheus, Grafana, Loki, k6
+| 문제 | 비교한 방식 | 고른 방식과 이유 | 기록 |
+|---|---|---|---|
+| 정시 공개 트래픽 | 캐시 없음, TTL, 분산 락, 공개 구간 키 + 사전 적재 | 공개 구간 키 + 사전 적재. TTL과 락은 빠르지만 공개 직후 "공개 전" 값을 TTL만큼 돌려준다. 공개 시각을 미리 안다는 점을 키 설계에 넣었다 | [01](docs/problems/01-정시-공개-트래픽.md), [ADR 0006](docs/adr/0006-정시-공개-캐시는-공개-구간-키와-사전-적재로-막는다.md) |
+| 조회수·좋아요 집계 | 매번 UPDATE, Redis 분 단위 버킷 + Spring Batch, 앱 메모리 | Redis 버킷. 처리량이 2배 넘게 늘고, 배치 도중 worker가 죽어도 반영률 100%다. 대신 집계 Redis가 멈추면 그동안의 조회수를 잃는다(3분에 33.2%) | [02](docs/problems/02-조회수-좋아요-집계.md), [ADR 0008](docs/adr/0008-조회수는-redis-버킷과-배치로-좋아요는-원본과-함께-고친다.md) |
+| 유료 회차 구매 | 제어 없음, 비관적 락, 낙관적 락, 조건부 차감 (+ 멱등키, 유니크 제약) | 조건부 차감. 잔액 확인과 차감을 한 문장으로 끝내 락을 쥔 채 앱으로 돌아오지 않는다. 낙관적 락은 한 지갑에 몰리면 재시도가 12만 번을 넘었다 | [03](docs/problems/03-유료-회차-구매.md), [ADR 0007](docs/adr/0007-구매는-멱등키-지갑-조건부-차감-유니크-제약으로-막는다.md) |
+
+방식은 설정값(`CACHE_STRATEGY`, `VIEW_COUNT_MODE`, `PURCHASE_LOCK`)으로 바꾼다. 같은 배포본으로 번갈아 측정하기 위해서다.
+
+## 새 회차 알림
+
+```mermaid
+flowchart LR
+  pub["회차 공개<br/>(상태 전환)"] -- "같은 트랜잭션" --> outbox[("outbox_event")]
+  outbox -- "릴레이 500ms마다<br/>FOR UPDATE SKIP LOCKED" --> t1[["episode.published<br/>파티션 3"]]
+  t1 -- "분배 소비자<br/>구독자 1,000명씩 범위로" --> t2[["notification.send<br/>파티션 6"]]
+  t2 -- "발송 소비자<br/>INSERT IGNORE + 푸시" --> inbox[("notification<br/>UNIQUE(회원, 회차, 종류)")]
+  t2 -- "재시도 3회(200ms부터 두 배)도 실패" --> dlq[["notification.send.dlq"]]
+  dlq -. "원인을 고친 뒤<br/>관리자 되돌리기" .-> t2
+```
+
+- 공개와 알림 이벤트를 한 트랜잭션에 쓰고(아웃박스), Kafka로는 적어도 한 번 보낸다. 중복은 알림 표의 유니크 인덱스가 막는다([ADR 0009](docs/adr/0009-새-회차-알림은-아웃박스-범위-분배-멱등-적재로-보낸다.md)).
+- 실제 22:00 공개(113개 회차)에서 알림 1,154,984건을 6분 22초에 모두 적재했다. Kafka가 같은 소비자 수의 RabbitMQ보다 1.4 ~ 1.6배 빨랐다([G5](docs/experiments/G5-Kafka와-RabbitMQ.md)).
+- 오류로 알린 메시지가 실제로는 저장된 경우가 있었다. 보내는 쪽이 다시 보내면 중복이 되므로, 받는 쪽의 멱등 적재가 필요하다([G1](docs/experiments/G1-Kafka-브로커-종료.md)).
+
+확장 항목으로 LLM 댓글 판별(요청 경로에서 떼어 낸 판별 대기열과 서킷 브레이커, [ADR 0010](docs/adr/0010-llm-댓글-판별은-요청-경로에서-떼어-pending-큐로-처리한다.md))과 분위기 검색(pgvector 벡터 검색과 키워드 검색의 RRF 결합, [ADR 0011](docs/adr/0011-분위기-검색은-벡터와-키워드-순위를-rrf로-합친다.md))도 만들었다.
+
+## 실험
+
+실험 40개를 계획하고 33개를 했다. 목록과 결과는 [실험 현황판](docs/experiments/README.md), 날짜별 진행은 [실험 일지](docs/experiments/journal.md)에 있다.
+
+| 묶음 | 실험 | 예 |
+|---|---|---|
+| 핵심 반복 측정 | A1 ~ A3, H6 | 정시 공개, 조회수, 구매를 방식마다 4 ~ 8번. 입구 1초 캐시 |
+| 장애 주입 | C2, C3, D1, D2, D4 ~ D7, M1, M2, H1 | Redis·복제본·앱·원본 중지, 네트워크 지연·단절, 시계 어긋남 |
+| 메시지 브로커 | G1, G2, G5, M3, D3 | 브로커 종료, 느린 소비와 재조정, Kafka와 RabbitMQ |
+| 확장과 운영 | A0, B1 ~ B4, C1, E1, E2, F1, H2, H4, M4, S1 | 서버 수, 풀 크기, 가상 스레드, 요청 제한, 복제 지연, 부하 중 배포·스키마 변경, 느린 서버 |
+
+장애 주입에서 가설과 다르게 움직인 것은 [장애 회고](docs/incidents/)에 원인과 함께 적었다. 예를 들어 복제본이 패킷을 버리자 앱 스레드가 묶여 경로와 상관없이 거의 모든 요청이 실패했고(5분 중 2분 주입에 실패 38.90%), 복제본 넘기기와 소켓 대기 한도로 1.89%까지 낮췄다([incidents/07](docs/incidents/07-M1-네트워크-장애.md)).
+
+### 실험을 돌린 방법
+
+- 실험 실행기를 edge-1에 두어 노트북 없이 계획을 돌렸다([ADR 0016](docs/adr/0016-실험-실행기를-edge-1에-둔다.md)). 계획 생성기(`loadtest/plans/auto.py`)가 매시 정각 재현과 22:00 실제 공개를 먼저 자리 잡고 남는 시간에 실험 묶음을 채운다. 묶음마다 기본 설정에서 시작하고, 멈추면 주입과 설정을 되돌린다.
+- 사람이 있어야 하는 실험(한계 측정, Kafka 서버 생성, 원본 DB 중지)만 사람이 했다.
+- 부하는 k6, 지표는 Prometheus, 로그는 Loki로 모으고 실험마다 Grafana에 구간 주석을 남겼다. 반납 전에 세 번 백업해, 반납 뒤에도 `infra/deploy/replay.sh`로 다시 띄워 값을 뽑는다.
+- 실험이 실험의 조건을 바꾼 일(실험 회차가 '오늘 공개' 목록을 부풀림, 구매 실험이 지갑을 비움)은 찾아서 해당 측정을 다시 쟀다([incidents/08](docs/incidents/08-실험-회차가-오늘-공개-목록을-부풀림.md)).
+
+### AI 활용
+
+설계, 구현, 실험 운영에 Claude를 썼다. 무엇을 맡겼는지, 어떻게 검증했는지, AI가 틀린 사례를 작업마다 [docs/ai-log.md](docs/ai-log.md)에 적었다.
 
 ## 저장소 구조
 
 | 경로 | 내용 |
 |---|---|
 | `app/` | Spring Boot 애플리케이션 |
-| `infra/terraform/` | NCP 리소스. 예행·본 가동·부하 테스트 구성을 변수로 바꾼다 |
+| `infra/terraform/` | NCP 리소스. 예행·본 가동·부하 테스트·Kafka 클러스터 구성을 변수로 바꾼다 |
 | `infra/compose/` | 서버 역할별 Docker Compose와 모니터링 설정, 로컬 개발용 구성(`local/`) |
-| `infra/deploy/` | 배포·복제 연결·데이터 적재 스크립트, 로컬 예행(`rehearsal/`) |
-| `loadtest/` | k6 시나리오, 실행 스크립트, 장애 주입 스크립트 |
+| `infra/deploy/` | 배포, 복제 연결, 데이터 적재, 승격, 실험 실행기, 백업과 다시 띄우기, 로컬 예행(`rehearsal/`) |
+| `loadtest/` | k6 시나리오, 실행 스크립트, 장애 주입, 실험 SQL, 계획 생성기 |
 | `tools/datagen/` | 더미 데이터 생성기 (작품 1천, 회차 10만, 회원 100만) |
-| `docs/` | 설계 문서, ADR, 문제별 기록, 장애 회고, 기술 메모, AI 활용 기록 |
+| `docs/` | 설계 문서, ADR, 문제별 기록, 실험 기록, 장애 회고, 기술 메모, AI 활용 기록 |
 
 ## 로컬 실행
 
@@ -107,11 +209,10 @@ CI(GitHub Actions)는 위 테스트를 모두 돌리고, main에 병합되면 �
 
 ## 문서
 
-- [전체 설계](docs/design.md)
-- [설계 결정 (ADR)](docs/adr/)
+- [전체 설계](docs/design.md), [설계 결정 (ADR)](docs/adr/)
 - [문제별 측정 기록](docs/problems/), [장애 회고](docs/incidents/)
-- [로드맵](docs/roadmap.md), [본 가동 실험 계획](docs/experiment-plan.md), [실험 현황판](docs/experiments/README.md), [실험 일지](docs/experiments/journal.md)
-- [포트폴리오 요약](docs/portfolio.md): 문제별로 한 일과 결과, 근거 문서
+- [실험 현황판](docs/experiments/README.md), [실험 일지](docs/experiments/journal.md), [본 가동 실험 계획](docs/experiment-plan.md)
+- [포트폴리오 요약](docs/portfolio.md): 문제별로 한 일과 결과, 지원서 문장, 면접 예상 질문
 - [기술 메모](docs/notes/): Redis, MySQL 락·복제, Spring Batch, Kafka, RabbitMQ, Resilience4j, pgvector, Terraform, Prometheus·Loki, k6
 - [서버 배포 절차](infra/deploy/README.md), [부하 테스트와 장애 주입](loadtest/README.md)
-- [AI 활용 기록](docs/ai-log.md): 무엇을 맡겼고 어떻게 검증했는지, AI가 틀린 사례
+- [AI 활용 기록](docs/ai-log.md)
