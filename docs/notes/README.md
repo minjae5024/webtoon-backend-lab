@@ -20,7 +20,7 @@
 | Prometheus, Loki | [prometheus-loki.md](prometheus-loki.md) | 지표와 로그, 백업과 다시 띄우기 | 전체 | rate와 histogram_quantile의 함정 |
 | Terraform | [terraform.md](terraform.md) | NCP 서버 생성·증설·반납 | - | state와 plan |
 
-1차로 위의 여섯(Redis, InnoDB 락, 복제, Spring Batch, 커넥션 풀과 스레드, nginx)에 본 가동의 결과와 질문을 붙였다. 나머지는 본 가동 전에 쓴 그대로이고 같은 형식으로 고친다.
+모든 메모에 본 가동의 결과와 질문을 붙였다(1차 #80, 2차). pgvector는 본 가동에서 재지 않았다(F2 제외).
 
 ## 준비하는 순서
 
