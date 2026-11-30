@@ -207,12 +207,14 @@ MySQL과 PostgreSQL을 함께 쓰는 이유는 벡터 검색 때문이다. 검�
 | GET | `/rankings/realtime` | 실시간 인기 순위 | 집계 | 예 |
 | POST | `/episodes/{id}/purchase` | 구매. `Idempotency-Key` 헤더 필수 | 구매 | 아니오 |
 | GET | `/members/me/wallet` | 잔액 | 구매 | 아니오 |
-| POST | `/series/{id}/subscription`, DELETE 동일 | 구독, 해지 | 알림 | 아니오 |
 | GET | `/members/me/notifications` | 알림 목록 | 알림 | 아니오 |
 | GET | `/episodes/{id}/comments` | 댓글 목록 | 댓글 판별 | 예 |
 | POST | `/episodes/{id}/comments` | 댓글 작성 | 댓글 판별 | 아니오 |
 | GET | `/search/mood?q=` | 분위기 검색 | 분위기 검색 | 예 |
 | POST | `/admin/episodes` | 회차 등록 (공개 시각 예약) | 알림 | 아니오 |
+| PATCH | `/admin/episodes/{id}` | 공개 전 회차의 공개 시각 변경 (공개 2분 전까지) | 정시 공개 | 아니오 |
+
+구독 API는 만들지 않았다. 구독 관계는 더미 데이터 생성기가 적재한다.
 
 유료 회차를 구매하지 않았으면 `/episodes/{id}`는 402와 함께 본문 주소를 뺀 회차 정보를 준다. 오류 응답은 RFC 9457 형식이고 `code` 필드로 종류를 구분한다.
 

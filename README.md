@@ -134,6 +134,23 @@ flowchart LR
 
 확장 항목으로 LLM 댓글 판별(요청 경로에서 떼어 낸 판별 대기열과 서킷 브레이커, [ADR 0010](docs/adr/0010-llm-댓글-판별은-요청-경로에서-떼어-pending-큐로-처리한다.md))과 분위기 검색(pgvector 벡터 검색과 키워드 검색의 RRF 결합, [ADR 0011](docs/adr/0011-분위기-검색은-벡터와-키워드-순위를-rrf로-합친다.md))도 만들었다.
 
+## 주요 API
+
+인증은 범위에서 뺐고 회원은 `X-Member-Id` 헤더로 구분한다. 외부에서는 읽기 전용 GET만 통과하고 나머지는 내부 대역에서만 받는다. 전체 목록은 [설계 문서 5장](docs/design.md)에 있다.
+
+| 메서드 | 경로 | 내용 | 관련 문제 |
+|---|---|---|---|
+| GET | `/series`, `/series/{id}/episodes`, `/updates/today` | 작품 목록, 회차 목록, 오늘 공개분 | 정시 공개 |
+| GET | `/episodes/{id}` | 회차 본문, 조회수 기록, 유료 회차는 구매 확인(없으면 402) | 정시 공개, 집계 |
+| POST | `/episodes/{id}/purchase` | 유료 회차 구매. `Idempotency-Key` 헤더 필수 | 구매 |
+| POST, DELETE | `/episodes/{id}/like` | 좋아요, 취소 | 집계 |
+| GET | `/rankings/realtime` | 실시간 인기 순위 | 집계 |
+| POST, GET | `/episodes/{id}/comments` | 댓글 작성(LLM 판별은 비동기), 목록 | 댓글 판별 |
+| GET | `/members/me/notifications` | 새 회차 알림 | 알림 |
+| POST, PATCH | `/admin/episodes`, `/admin/episodes/{id}` | 회차 등록, 공개 시각 변경 | 정시 공개, 알림 |
+
+오류 응답은 RFC 9457(Problem Details) 형식이다.
+
 ## 실험
 
 실험 40개를 계획하고 33개를 했다. 목록과 결과는 [실험 현황판](docs/experiments/README.md), 날짜별 진행은 [실험 일지](docs/experiments/journal.md)에 있다.

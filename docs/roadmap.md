@@ -1,5 +1,7 @@
 # 로드맵
 
+> 이 문서는 본 가동 전(11/25)의 계획이고 그대로 남겨 둔다. 결과는 [README](../README.md)와 [실험 현황판](experiments/README.md)에 있다.
+
 > 기준: 2026-11-25(수) 저녁, 실험 실행기 병합 뒤. 자세한 일정은 [design.md](design.md) 14번, 서버 절차는 [pc-session-runbook.md](rehearsal/pc-session-runbook.md)에 있다.
 > 본 가동에서 할 실험 40개와 날짜별 시간표는 [experiment-plan.md](experiment-plan.md), 진행 상황은 [experiments/README.md](experiments/README.md)에 있다.
 

@@ -40,7 +40,7 @@
 - `file infra/deploy/deploy.sh`에 CRLF가 없어야 한다.
 - 이미 준비된 것(1차 예행):
   - `~/.local/bin/terraform`(1.17.2, Linux)
-  - `~/.ssh/id_ed25519`(암호 없음)
+  - `~/.ssh/id_ed25519`
   - `~/.ncp-credentials`
   - `~/.ssh/config`의 `StrictHostKeyChecking accept-new` 블록(`Host edge-1 app-* db-* mid-1 load-1 kafka-*`)
 - 네트워크가 바뀌면 다시 맞출 것: `infra/terraform/terraform.tfvars`의 `admin_cidrs`와 `infra/deploy/servers.env`의 `ADMIN_CIDRS`. 지금 PC의 공인 IP로 맞추고, 사용자에게 직접 고쳐 달라고 한다.
