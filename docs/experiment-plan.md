@@ -238,6 +238,5 @@
 | [experiments/README.md](experiments/README.md) | 현황판. 실험 40개의 상태와 한 줄 결과 | 결과를 받을 때마다 |
 | [experiments/journal.md](experiments/journal.md) | 일지. 한 일, 틀어진 일, 바꾼 계획 | 하루에 여러 번 |
 | 실험별 기록 | 질문, 가설, 조건, 결과, 해석, 내부 동작, 남은 한계 | 결과를 받은 날 |
-| [portfolio.md](portfolio.md) | 지원서와 면접에 쓸 요약. 문장마다 근거 링크 | 하루 끝 |
 
 실행기의 결과는 edge-1에 쌓이고, PC 세션이 `runner.sh collect`로 `loadtest/results/runner/`에 가져와 보고한다. 클라우드 세션이 그 보고로 문서를 고쳐 PR로 올린다. 측정 원본과 백업(`backup/`)은 PC에 남는다.

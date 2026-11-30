@@ -9,7 +9,6 @@
 
 ## 먼저 읽을 것
 
-- `CLAUDE.md` (6. 작업 규칙, 7. 환경 정보, 10. 다음 할 일)
 - `infra/terraform/README.md` (특히 "Tailscale로 접속하기"), `infra/deploy/README.md`
 - `docs/design.md` 8.1(서버 구성), 8.4(예산)
 - 지난 예행 기록: `docs/rehearsal/`

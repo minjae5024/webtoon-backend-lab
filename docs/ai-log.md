@@ -373,7 +373,7 @@
 **맡긴 것**
 - 프로젝트 전체를 한눈에 보는 로드맵 (`docs/roadmap.md`)
 - 본 가동에서 할 실험 고르기와 4일 일정 (`docs/experiment-plan.md`)
-- 포트폴리오에 쓸 실험 기록 구조 (`docs/experiments/`, `docs/portfolio.md`)
+- 실험 기록 구조 (`docs/experiments/`)
 
 **검증한 방법**
 - 로드맵의 mermaid 그림 세 개는 mermaid 11.4.1로 실제로 그려 문법 오류가 없는지 봤다. 문서 안의 상대 링크가 실제 파일을 가리키는지 스크립트로 확인했다.
@@ -476,7 +476,7 @@
 ## 2026-11-29 기술별 내부 동작 정리 (1차)
 
 **맡긴 것**
-- 기술 메모 갱신: nginx와 커넥션 풀·스레드 메모를 새로 쓰고, Redis·InnoDB 락·복제·Spring Batch 메모에 본 가동에서 본 것과 면접 질문을 더했다. 색인(`docs/notes/README.md`)을 만들었다.
+- 기술 메모 갱신: nginx와 커넥션 풀·스레드 메모를 새로 쓰고, Redis·InnoDB 락·복제·Spring Batch 메모에 본 가동에서 본 것을 더했다. 색인(`docs/notes/README.md`)을 만들었다.
 
 **검증한 방법**
 - 설정 값(nginx의 `max_fails`, `keepalive`, `worker_connections`, Hikari 풀 크기, MySQL `max_connections`, Redis 영속화)은 저장소의 설정 파일에서 옮겼다.
@@ -493,7 +493,7 @@
 ## 2026-11-29 기술별 내부 동작 정리 (2차)
 
 **맡긴 것**
-- Kafka, RabbitMQ, Resilience4j, k6, Prometheus·Loki, pgvector, Terraform 메모에 본 가동에서 본 것과 면접 질문을 더했다.
+- Kafka, RabbitMQ, Resilience4j, k6, Prometheus·Loki, pgvector, Terraform 메모에 본 가동에서 본 것을 더했다.
 
 **검증한 방법**
 - 1차와 같다. 수치는 기록에서, 설정은 코드와 설정 파일에서 옮겼고, 일반 기술 사실은 별도 검토자에게 공식 문서와 대조하게 했다.
