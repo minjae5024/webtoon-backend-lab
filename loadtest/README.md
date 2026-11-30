@@ -9,7 +9,7 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `run.sh start <시나리오> [이름=값 ...]` | 시나리오를 load-1에서 떼어 놓고 돌린다. PC를 꺼도 계속 돈다(밤새 도는 측정) |
 | `run.sh collect <testid>` | `start`로 띄운 시나리오가 끝나기를 기다려 결과를 가져온다. 중간에 끊겨도 다시 실행하면 된다 |
 | `run.sh running` | load-1에서 돌고 있는 시나리오 |
-| `run.sh schedule-publish [COUNT=100] [AT=...]` | 다음 정각(또는 `AT`)에 공개할 회차를 등록하고 `ids`를 다시 뽑는다. 22:00이 아닌 시각에 정시 공개를 재현한다 |
+| `run.sh schedule-publish [COUNT=100] [AT=...] [SPREAD_MIN=0]` | 다음 정각(또는 `AT`)에 공개할 회차를 등록하고 `ids`를 다시 뽑는다. 22:00이 아닌 시각에 정시 공개를 재현한다. `SPREAD_MIN=N`이면 `AT`부터 N분 동안 1분 간격으로 흩어 등록한다 |
 | `run.sh verify-purchases` | 구매 측정 뒤 잔액과 원장이 맞는지 점검한다 |
 | `run.sh views-total` | 원본의 조회수 합계. 조회 측정 전후에 재서 반영률을 본다 |
 | `chaos.sh <주입> start\|stop` | 장애를 주입하고 되돌린다. 시각을 `results/chaos.log`와 Grafana 주석에 남긴다 |
@@ -41,7 +41,7 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 
 | 시나리오 | 대상 문제 | 주요 설정 | 비교할 방식 (`servers.env`) |
 |---|---|---|---|
-| `publish-spike` | 1. 정시 공개 | `PEAK_RPS`(2000), `BASE_RPS`(100), `PUBLISH_AT`(기본 다음 공개 시각) | `CACHE_STRATEGY` = none, ttl, lock, prewarm |
+| `publish-spike` | 1. 정시 공개 | `PATTERN`(aligned·spread), `PEAK_RPS`(2000), `BASE_RPS`(100), `PUBLISH_AT`(기본 다음 공개 시각), `SKEW`(1.0), `WATCH`(5) | `CACHE_STRATEGY` = none, ttl, lock, prewarm |
 | `views-likes` | 2. 조회수·좋아요 | `RATE`(1000), `DURATION`(3m), `HOT_SHARE`(0.8) | `VIEW_COUNT_MODE` = direct, redis, memory |
 | `purchase` | 3. 유료 구매 | `MODE`=realistic·contention·duplicate, `BURST`(100), `RATE`, `DURATION` | `PURCHASE_LOCK` = none, pessimistic, optimistic, conditional |
 | `mixed` | 전체 기준 처리량, 장애 주입의 배경 부하 | `RATE`(500), `DURATION`(10m) | - |
@@ -49,13 +49,25 @@ k6 시나리오, 실행 스크립트, 장애 주입 스크립트다. 전부 사�
 | `ramp` | 한계 지점(실험 A0, B1) | `START_RPS`(200), `STEP_RPS`(200), `STEPS`(10), `HOLD`(60초), `STOP_ON_FAIL`(true) | 앱 서버 수, `APP_ENV_*` |
 
 - `publish-spike`은 공개 1분 전부터 평소 부하를 흘리고, 공개 시각에 급증 부하를 넣는다. 공개 시각 5분 안쪽에서 시작한다. 더미 데이터의 공개 시각은 22:00(KST)다.
-- `publish-spike`의 `visibility`는 가상 사용자 하나가 공개 시각 전후로 0.2초마다 목록을 확인한다. 새 회차가 처음 보일 때까지 걸린 시간이 `publish_visible_delay_ms`다. 공개 구간 키는 정각 공개를 전제로 한다. 정각이 아닌 시각에 공개한 회차는 TTL(60초)만큼 늦게 보일 수 있다. 로컬 예행에서 실제로 55초가 걸렸다.
+- `publish-spike`의 `visibility`는 가상 사용자 하나가 공개 시각 전후로 0.2초마다 목록을 확인한다. 새 회차가 처음 보일 때까지 걸린 시간이 `publish_visible_delay_ms`다.
+- 본 가동 측정(A1)은 `PATTERN=aligned`, 곧 모든 회차가 한 정각에 일제히 공개된다는 가정으로 쟀다. 그때 쓴 공개 구간 키(ADR 0006)는 정각 공개를 전제로 해서, 정각이 아닌 시각에 공개한 회차는 TTL(60초)만큼 늦게 보일 수 있었다. 로컬 예행에서 실제로 55초가 걸렸다. 지금 코드는 작품별 버전 키와 일정 기반 사전 적재로 바꿨다([ADR 0017](../docs/adr/0017-공개-시각이-작품마다-다를-때의-캐시.md)).
+- `PATTERN=spread`는 작품마다 분 단위로 흩어진 공개와 인기 편중을 흉내 낸다. `upcomingSpread`(다음 공개부터 30분 안의 회차)를 공개 시각 순으로 놓고, 공개 구간 내내 `PEAK_RPS`로 "막 공개된"(5초 전 ~ 3분) 회차를 고른다. 작품 순위 r의 무게는 `1/r^SKEW`이고 공개 1분이 지나면 0.3배로 줄인다. `visibility`는 인기 상위 `WATCH`개 회차를 하나씩 맡아 각자의 공개를 지켜본다. 서버를 반납한 뒤에 더해서 아직 돌려 보지 않았다(문법과 시나리오 구성만 Node로 확인했다).
 - `purchase`의 `contention`은 `http.batch`로 한 지갑에 `BURST`건을 한꺼번에 보낸다. k6는 기본으로 호스트당 6건까지만 동시에 보내므로 `batchPerHost`를 `BURST`로 늘려 두었다.
 - `ramp`는 `mixed`와 같은 요청 구성을 계단처럼 올린다. 요청마다 단계 번호(`step`)를 붙여, 결과에 단계별 처리량·실패율·응답 시간 표가 따로 나온다. 누적 실패율 5% 또는 누적 p95 2초를 30초 넘게 넘으면 멈춘다.
-- 정시 공개를 22:00 말고도 재려면 `schedule-publish`로 다음 정각 회차를 등록한 뒤 `publish-spike`를 돌린다. 공개 구간 키와 사전 적재(매시 59분)는 어느 정각에나 동작한다.
+- 정시 공개를 22:00 말고도 재려면 `schedule-publish`로 회차를 등록한 뒤 `publish-spike`를 돌린다. 앱은 공개 2분 전까지만 등록을 받는다.
 
   ```bash
   loadtest/run.sh schedule-publish COUNT=100
+  ```
+
+  흩어진 공개는 이렇게 등록하고 돌린다.
+
+  ```bash
+  loadtest/run.sh schedule-publish COUNT=100 SPREAD_MIN=10
+  ```
+
+  ```bash
+  loadtest/run.sh publish-spike PATTERN=spread
   ```
 
 - 방식을 바꾸려면 `servers.env`를 고치고 앱만 다시 배포한다.

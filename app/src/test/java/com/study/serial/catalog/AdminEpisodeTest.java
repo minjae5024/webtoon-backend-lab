@@ -33,14 +33,17 @@ class AdminEpisodeTest extends IntegrationTest {
 	}
 
 	@Test
-	@DisplayName("공개 시각은 현재보다 뒤의 정각이어야 한다")
-	void rejectsPastOrOffHourPublishTime() {
+	@DisplayName("공개 시각은 현재보다 뒤의 분 단위 시각이어야 한다. 정각이 아니어도 된다")
+	void rejectsPastOrSubMinutePublishTime() {
 		assertThat(post("""
 				{"seriesId": 1, "title": "4화", "price": 0, "publishAt": "2026-11-27T11:00:00Z"}
 				""")).hasStatus(400);
 		assertThat(post("""
-				{"seriesId": 1, "title": "4화", "price": 0, "publishAt": "2026-12-04T13:30:00Z"}
+				{"seriesId": 1, "title": "4화", "price": 0, "publishAt": "2026-12-04T13:30:15Z"}
 				""")).hasStatus(400);
+		assertThat(post("""
+				{"seriesId": 1, "title": "4화", "price": 0, "publishAt": "2026-12-04T13:30:00Z"}
+				""")).hasStatus(201);
 	}
 
 	@Test

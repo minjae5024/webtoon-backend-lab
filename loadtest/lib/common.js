@@ -10,7 +10,8 @@ const IDS_PATH = __ENV.IDS_FILE || '../data/ids.json';
 const raw = () => JSON.parse(open(IDS_PATH));
 
 // 큰 배열은 가상 사용자마다 복사하지 않도록 SharedArray로 읽는다
-const shared = (name) => new SharedArray(name, () => raw()[name]);
+// 예전에 뽑은 ids.json에 없는 이름은 빈 배열로 둔다
+const shared = (name) => new SharedArray(name, () => raw()[name] || []);
 export const ids = {
   series: shared('series'),
   freeEpisodes: shared('freeEpisodes'),
@@ -18,6 +19,7 @@ export const ids = {
   paidEpisodes: shared('paidEpisodes'),
   richMembers: shared('richMembers'),
   upcomingEpisodes: shared('upcomingEpisodes'),
+  upcomingSpread: shared('upcomingSpread'),
 };
 const meta = raw();
 export const memberMax = meta.memberMax;

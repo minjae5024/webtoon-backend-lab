@@ -23,6 +23,12 @@ public class CacheSettings {
 
 	private volatile Duration lockPoll = Duration.ofMillis(25);
 
+	/** 사전 적재: 공개까지 이만큼 남은 회차의 캐시를 채운다 */
+	private volatile Duration prewarmLead = Duration.ofSeconds(60);
+
+	/** 사전 적재: 한 번 돌 때 이만큼 앞까지 공개 예정 회차를 찾는다. 확인 간격(10초)이 밀려도 놓치지 않게 리드보다 길게 둔다 */
+	private volatile Duration prewarmLookahead = Duration.ofMinutes(2);
+
 	public CacheStrategy getStrategy() {
 		return this.strategy;
 	}
@@ -53,6 +59,22 @@ public class CacheSettings {
 
 	public void setLockWait(Duration lockWait) {
 		this.lockWait = lockWait;
+	}
+
+	public Duration getPrewarmLead() {
+		return this.prewarmLead;
+	}
+
+	public void setPrewarmLead(Duration prewarmLead) {
+		this.prewarmLead = prewarmLead;
+	}
+
+	public Duration getPrewarmLookahead() {
+		return this.prewarmLookahead;
+	}
+
+	public void setPrewarmLookahead(Duration prewarmLookahead) {
+		this.prewarmLookahead = prewarmLookahead;
 	}
 
 	public Duration getLockPoll() {

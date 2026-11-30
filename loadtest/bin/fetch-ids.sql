@@ -18,5 +18,12 @@ SELECT JSON_OBJECT(
       WHERE status = 'SCHEDULED' AND publish_at > UTC_TIMESTAMP()),
   'upcomingEpisodes', (SELECT JSON_ARRAYAGG(JSON_OBJECT('seriesId', series_id, 'episodeId', id)) FROM episode
       WHERE status = 'SCHEDULED' AND publish_at = (
-        SELECT MIN(publish_at) FROM episode WHERE status = 'SCHEDULED' AND publish_at > UTC_TIMESTAMP()))
+        SELECT MIN(publish_at) FROM episode WHERE status = 'SCHEDULED' AND publish_at > UTC_TIMESTAMP())),
+  -- 다음 공개부터 30분 안에 공개되는 회차와 그 시각 (흩어진 공개 시나리오, publish-spike PATTERN=spread)
+  'upcomingSpread', (SELECT JSON_ARRAYAGG(JSON_OBJECT('seriesId', e.series_id, 'episodeId', e.id,
+        'publishAt', DATE_FORMAT(e.publish_at, '%Y-%m-%dT%H:%i:%sZ'))) FROM episode e
+      JOIN (SELECT MIN(publish_at) AS first_at FROM episode
+            WHERE status = 'SCHEDULED' AND publish_at > UTC_TIMESTAMP()) f
+        ON e.publish_at BETWEEN f.first_at AND f.first_at + INTERVAL 30 MINUTE
+      WHERE e.status = 'SCHEDULED')
 );

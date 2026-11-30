@@ -9,6 +9,7 @@ import com.study.serial.catalog.CatalogDtos.Page;
 import com.study.serial.catalog.CatalogDtos.SeriesDetail;
 import com.study.serial.catalog.CatalogDtos.SeriesSummary;
 import com.study.serial.catalog.CatalogDtos.TodayEpisode;
+import com.study.serial.catalog.CatalogReader.Fresh;
 import com.study.serial.common.web.CurrentMember;
 import com.study.serial.engagement.ViewCounter;
 import com.study.serial.purchase.PurchaseLookup;
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,26 +40,28 @@ class CatalogController {
 	}
 
 	@GetMapping("/series")
-	Page<SeriesSummary> series(@RequestParam(required = false) @Pattern(regexp = "MON|TUE|WED|THU|FRI|SAT|SUN") String day,
+	ResponseEntity<Page<SeriesSummary>> series(
+			@RequestParam(required = false) @Pattern(regexp = "MON|TUE|WED|THU|FRI|SAT|SUN") String day,
 			@RequestParam(required = false) String genre, @RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-		return this.catalog.listSeries(day, genre, page, size);
+		return cacheable(this.catalog.listSeries(day, genre, page, size));
 	}
 
 	@GetMapping("/series/{seriesId}")
-	SeriesDetail series(@PathVariable long seriesId) {
-		return this.catalog.getSeries(seriesId);
+	ResponseEntity<SeriesDetail> series(@PathVariable long seriesId) {
+		return cacheable(this.catalog.getSeries(seriesId));
 	}
 
 	@GetMapping("/series/{seriesId}/episodes")
-	Page<EpisodeSummary> episodes(@PathVariable long seriesId, @RequestParam(defaultValue = "0") @Min(0) int page,
+	ResponseEntity<Page<EpisodeSummary>> episodes(@PathVariable long seriesId,
+			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-		return this.catalog.listEpisodes(seriesId, page, size);
+		return cacheable(this.catalog.listEpisodes(seriesId, page, size));
 	}
 
 	@GetMapping("/updates/today")
-	List<TodayEpisode> today() {
-		return this.catalog.todayEpisodes();
+	ResponseEntity<List<TodayEpisode>> today() {
+		return cacheable(this.catalog.todayEpisodes());
 	}
 
 	/**
@@ -74,6 +78,14 @@ class CatalogController {
 			this.views.record(episodeId);
 		}
 		return readable ? ResponseEntity.ok(body) : ResponseEntity.status(402).body(body);
+	}
+
+	/**
+	 * 회원과 관계없는 목록은 CDN이나 브라우저가 캐시해도 된다. 기간은 min(캐시 TTL, 다음 공개 - 지금)이라 공개 뒤에 옛 목록을
+	 * 주지 않는다(ADR 0017). 회차 본문은 회원마다 응답이 달라 붙이지 않는다.
+	 */
+	private static <T> ResponseEntity<T> cacheable(Fresh<T> fresh) {
+		return ResponseEntity.ok().cacheControl(CacheControl.maxAge(fresh.maxAge()).cachePublic()).body(fresh.body());
 	}
 
 }

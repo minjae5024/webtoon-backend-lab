@@ -13,6 +13,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,6 +40,16 @@ class AdminEpisodeController {
 		long id = this.registration.register(new EpisodeRegistrationService.Command(request.seriesId(),
 				request.title(), request.price(), request.publishAt()));
 		return ResponseEntity.created(URI.create("/episodes/" + id)).body(Map.of("id", id));
+	}
+
+	record Reschedule(@NotNull Instant publishAt) {
+	}
+
+	/** 공개 전 회차의 공개 시각을 바꾼다. */
+	@PatchMapping("/admin/episodes/{episodeId}")
+	ResponseEntity<Void> reschedule(@PathVariable long episodeId, @Valid @RequestBody Reschedule request) {
+		this.registration.reschedule(episodeId, request.publishAt());
+		return ResponseEntity.noContent().build();
 	}
 
 }

@@ -1,58 +1,45 @@
 package com.study.serial.catalog;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-
-import com.study.serial.common.cache.CacheSettings;
-import com.study.serial.common.cache.CacheStrategy;
-
-import org.springframework.stereotype.Component;
+import java.time.LocalDate;
 
 /**
- * 카탈로그 캐시 키.
+ * 카탈로그 캐시 키. (ADR 0017)
  *
- * PREWARM에서는 키에 "공개 구간"을 넣는다. 공개 시각은 정각뿐이므로 구간은 현재 시각을 시 단위로 자른 값이다.
- * 정각이 되면 요청이 계산하는 구간이 바뀌어, 공개 직전에 만든 항목은 더 이상 쓰이지 않고 미리 채워 둔 다음 구간의
- * 항목을 읽는다. 다른 방식에서는 구간 없이 같은 키를 TTL 동안 쓴다.
+ * 공개 시각이 작품마다 분 단위로 다르므로, 키에 전역 "공개 구간"을 넣지 않는다.
+ * 회차 행, 작품 일정, 하루 일정, 작품 목록은 공개 예정분까지 담은 값이라 공개 시각이 지나도 그대로 쓴다.
+ * 작품의 회차 목록만 "지금 보이는 마지막 회차 번호"를 키에 넣어, 그 작품의 회차가 공개될 때 그 작품의 키만 바뀐다.
+ *
+ * 측정 때(ADR 0006) 쓰던 키와 이름을 겹치지 않게 했다. 값의 모양과 뜻이 달라, 배포 중에 옛 값을 읽으면 안 된다.
  */
-@Component
-class CatalogKeys {
+final class CatalogKeys {
 
-	private final CacheSettings settings;
-
-	CatalogKeys(CacheSettings settings) {
-		this.settings = settings;
+	private CatalogKeys() {
 	}
 
-	static Instant windowOf(Instant at) {
-		return at.truncatedTo(ChronoUnit.HOURS);
+	static String episode(long episodeId) {
+		return "catalog:episode-row:" + episodeId;
 	}
 
-	String seriesList(Instant at, String day, String genre, int page, int size) {
-		return prefix(at) + "series-list:" + day + ":" + genre + ":" + page + ":" + size;
+	static String schedule(long seriesId) {
+		return "catalog:schedule:" + seriesId;
 	}
 
-	String series(Instant at, long seriesId) {
-		return prefix(at) + "series:" + seriesId;
+	/** version은 그 작품에서 지금 보이는 마지막 회차 번호다 */
+	static String episodes(long seriesId, int version, int page, int size) {
+		return "catalog:episodes:" + seriesId + ":v" + version + ":" + page + ":" + size;
 	}
 
-	String episodes(Instant at, long seriesId, int page, int size) {
-		return prefix(at) + "episodes:" + seriesId + ":" + page + ":" + size;
+	static String series(long seriesId) {
+		return "catalog:series:" + seriesId;
 	}
 
-	String today(Instant at) {
-		return prefix(at) + "today";
+	static String seriesList(String day, String genre, int page, int size) {
+		return "catalog:series-page:" + day + ":" + genre + ":" + page + ":" + size;
 	}
 
-	String episode(Instant at, long episodeId) {
-		return prefix(at) + "episode:" + episodeId;
-	}
-
-	private String prefix(Instant at) {
-		if (this.settings.getStrategy() == CacheStrategy.PREWARM) {
-			return "catalog:w" + windowOf(at).getEpochSecond() / 3600 + ":";
-		}
-		return "catalog:";
+	/** day는 서비스 지역(KST)의 날짜다 */
+	static String today(LocalDate day) {
+		return "catalog:day:" + day;
 	}
 
 }

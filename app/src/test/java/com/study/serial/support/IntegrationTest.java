@@ -113,6 +113,8 @@ public abstract class IntegrationTest {
 		this.cacheSettings.setStrategy(CacheStrategy.NONE);
 		this.cacheSettings.setTtl(Duration.ofSeconds(60));
 		this.cacheSettings.setLockWait(Duration.ofSeconds(2));
+		this.cacheSettings.setPrewarmLead(Duration.ofSeconds(60));
+		this.cacheSettings.setPrewarmLookahead(Duration.ofMinutes(2));
 		this.purchaseSettings.setLock(WalletLock.CONDITIONAL);
 		this.purchaseSettings.setMaxAttempts(10);
 		this.purchaseSettings.setRaceWindow(Duration.ZERO);

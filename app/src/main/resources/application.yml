@@ -84,6 +84,13 @@ app:
     # none | ttl | lock | prewarm (common.cache.CacheStrategy)
     strategy: ${CACHE_STRATEGY:prewarm}
     ttl: ${CACHE_TTL:60s}
+    # prewarm: 10초마다 2분 안에 공개될 회차를 찾아, 공개 1분 전에 그 작품의 새 버전 키를 채운다(catalog.CatalogPrewarmer)
+    prewarm-lead: 60s
+    prewarm-lookahead: 2m
+  catalog:
+    # 회차 등록과 공개 시각 변경은 공개 시각보다 이만큼 앞서서만 받는다(ADR 0017).
+    # 사전 적재 리드 + 캐시 TTL보다 짧게 주면 그 합을 쓴다
+    schedule-lead: ${CATALOG_SCHEDULE_LEAD:2m}
   views:
     # direct | redis | memory (engagement.ViewCountMode)
     mode: ${VIEW_COUNT_MODE:redis}

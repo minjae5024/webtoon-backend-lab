@@ -16,10 +16,14 @@ class CatalogPrewarmScheduler {
 		this.prewarmer = prewarmer;
 	}
 
-	/** 매시 59분 0초. 정각까지 60초 안에 다음 구간을 채운다. */
-	@Scheduled(cron = "${app.cache.prewarm-cron:0 59 * * * *}")
+	/**
+	 * 10초마다 돈다. 공개 1분 전에 채우려면 확인 간격이 1분보다 충분히 짧아야 한다.
+	 * 멱등이라 worker가 여러 대여도 된다(실험 M3처럼).
+	 */
+	@Scheduled(fixedDelayString = "${app.cache.prewarm-interval-ms:10000}",
+			initialDelayString = "${app.cache.prewarm-interval-ms:10000}")
 	void run() {
-		this.prewarmer.prewarmNextWindow();
+		this.prewarmer.prewarmUpcoming();
 	}
 
 }

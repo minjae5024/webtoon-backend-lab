@@ -1,8 +1,10 @@
 package com.study.serial.common.cache;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -73,9 +75,37 @@ public class CacheAside {
 		return loadWithLock(key, type, loader);
 	}
 
-	/** 미리 계산한 값을 넣는다. 사전 적재에서 쓴다. */
-	public void put(String key, Object value, Duration ttl) {
-		write(key, value, ttl);
+	/**
+	 * 키가 keep 이상 남아 있으면 그대로 두고, 아니면 loader의 값을 ttl로 넣는다. 사전 적재에서 쓴다.
+	 * 값은 DB 상태만으로 정해지므로 여러 서버가 동시에 넣어도 결과가 같다. loader가 null을 주면 넣지 않는다.
+	 *
+	 * @return 새로 넣었으면 true
+	 */
+	public boolean ensure(String key, Duration keep, Duration ttl, Supplier<?> loader) {
+		Long remaining;
+		try {
+			remaining = this.redis.getExpire(key, TimeUnit.MILLISECONDS);
+		}
+		catch (DataAccessException e) {
+			redisError("ensure", e);
+			return false;
+		}
+		// -2는 키가 없음, -1은 만료 시각이 없음
+		if (remaining != null && (remaining == -1 || remaining >= keep.toMillis())) {
+			return false;
+		}
+		Object value = loader.get();
+		return value != null && write(key, value, ttl);
+	}
+
+	/** 키를 지운다. 지우지 못하면 TTL이 지나 사라질 때까지 남는다. */
+	public void evict(Collection<String> keys) {
+		try {
+			this.redis.delete(keys);
+		}
+		catch (DataAccessException e) {
+			redisError("evict", e);
+		}
 	}
 
 	private <T> T loadWithLock(String key, TypeReference<T> type, Supplier<T> loader) {
@@ -129,12 +159,14 @@ public class CacheAside {
 		}
 	}
 
-	private void write(String key, Object value, Duration ttl) {
+	private boolean write(String key, Object value, Duration ttl) {
 		try {
 			this.redis.opsForValue().set(key, this.json.writeValueAsString(value), ttl);
+			return true;
 		}
 		catch (DataAccessException e) {
 			redisError("write", e);
+			return false;
 		}
 	}
 

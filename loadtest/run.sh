@@ -6,8 +6,9 @@
 #   loadtest/run.sh start <시나리오> [이름=값 ...]  # load-1에서 떼어 놓고 돌린다. PC를 꺼도 계속 돈다
 #   loadtest/run.sh collect <testid>             # start로 띄운 시나리오가 끝나기를 기다려 결과를 가져온다
 #   loadtest/run.sh running                      # load-1에서 돌고 있는 시나리오
-#   loadtest/run.sh schedule-publish [COUNT=100] [AT=<ISO 정각>] [PRICE=300]
-#                                                # 다음 정각(또는 AT)에 공개할 회차를 등록하고 ids를 다시 뽑는다
+#   loadtest/run.sh schedule-publish [COUNT=100] [AT=<ISO>] [SPREAD_MIN=0] [PRICE=300]
+#                                                # 다음 정각(또는 AT)에 공개할 회차를 등록하고 ids를 다시 뽑는다.
+#                                                # SPREAD_MIN=N이면 N분 동안 1분 간격으로 흩어 등록한다
 #   loadtest/run.sh verify-purchases             # 구매 측정 뒤 잔액·원장 정합성 점검
 #   loadtest/run.sh views-total                  # 원본의 조회수 합계. 조회 시나리오 전후에 재서 반영률을 본다
 #   loadtest/run.sh skip-notifications           # 알림 소비가 멈춘 동안 쌓인 공개 이벤트를 건너뛴다(알림 실험 전)
